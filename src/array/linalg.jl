@@ -1,8 +1,24 @@
-function LinearAlgebra.norm2(A::DArray{T,N}) where {T,N}
+# Squared Frobenius norm of every tile, one task per tile, in the shape of `A.chunks`.
+function _tile_norms_sq(A::DArray{T,N}) where {T,N}
     Ac = A.chunks
     norms = [Dagger.@spawn mapreduce(LinearAlgebra.norm_sqr, +, chunk) for chunk in Ac]::Array{DTask,N}
+    return map(norm->fetch(norm)::real(T), norms)
+end
+function LinearAlgebra.norm2(A::DArray{T,N}) where {T,N}
     zeroRT = zero(real(T))
-    return sqrt(sum(map(norm->fetch(norm)::real(T), norms); init=zeroRT))
+    return sqrt(sum(_tile_norms_sq(A); init=zeroRT))
+end
+
+"""
+    tile_frobenius_norms(A::DArray) -> (global_norm, tile_norms)
+
+Return the Frobenius norm of `A` together with the Frobenius norm of each of its
+tiles, as an array shaped like `A.chunks` (a `Matrix` for a 2-D `A`). Both come
+from the same per-tile reductions, so `global_norm == norm(A)` exactly.
+"""
+function tile_frobenius_norms(A::DArray{T,N}) where {T,N}
+    sq = _tile_norms_sq(A)
+    return sqrt(sum(sq; init=zero(real(T)))), sqrt.(sq)
 end
 
 function _diag_chunk!(Bpart, Brange, Apart, row, col)
