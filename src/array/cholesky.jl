@@ -262,10 +262,25 @@ this performs exactly the kernels of `_chol!(A, LowerTriangular)`.
 
 `pmap` covers the whole tile grid; only its lower triangle is used. Throws
 `PosDefException` (with the global failing column) if a `potrf` fails.
+
+With `recheck_on_factor=true`, the demote task for tile `(m, k)` re-evaluates
+the criterion on the factored tile `L_mk`, after its `trsm`. Since `L` scales
+like `sqrt(A)`, the check uses `||L||_F = sqrt(tr(A))` in place of
+`||A||_F`: `||L_mk||_F < accuracy * ||L||_F / (NT * eps(T))`. It then stores
+the tile in the lowest-precision type, from the planned one upward, that
+passes. If none passes, it stores nothing, and consumers read the Float64
+original. Each demoted tile then holds one preallocated shadow per candidate
+type, and consumers choose between them when they run.
+
+The third return value is `(; promotions, runtime_map)`. `promotions` counts
+tiles whose runtime type differs from `pmap`, and `runtime_map` has the types
+actually used (equal to `pmap` without the recheck).
 """
 function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                       lattice=(Float64, Float32, Float16),
-                      tf32::Bool=false)
+                      tf32::Bool=false,
+                      recheck_on_factor::Bool=false)
+    recheck_on_factor && return _cholesky_mp_recheck!(A; accuracy, lattice, tf32)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -347,7 +362,157 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
     end
     info[1] == 0 || throw(PosDefException(info[1]))
 
-    return Cholesky(A, uplo, info[1]), pmap
+    return Cholesky(A, uplo, info[1]), pmap, (; promotions=0, runtime_map=pmap)
+end
+
+# --- recheck_on_factor -----------------------------------------------------
+
+# Selector for a rechecked tile: 0 means "read the Float64 original", i > 0
+# means "read candidate shadow i". Allocated on the tile, like the shadows.
+_mp_alloc_sel(x) = fill!(similar(x, Int8, 1), Int8(0))
+_mp_sel(sel::Array) = Int(sel[1])
+_mp_sel(sel) = Int(Array(sel)[1])
+_mp_pick(orig, sel, s1, s2, s3) = (i = _mp_sel(sel); i == 0 ? orig : (s1, s2, s3)[i])
+
+# Store `L` in the lowest-precision candidate whose bound it meets, and record
+# the choice in `sel`. Candidates are ordered lowest precision first; unused
+# slots are `nothing`.
+function mp_demote_recheck!(sel, L, bounds::NTuple{3,Float64}, maxes::NTuple{3,Float64}, s1, s2, s3)
+    nrm = Float64(LinearAlgebra.norm(L))
+    idx = 0
+    for (i, S) in enumerate((s1, s2, s3))
+        S === nothing && continue
+        if nrm < bounds[i] && nrm < maxes[i]
+            S .= L
+            idx = i
+            break
+        end
+    end
+    fill!(sel, Int8(idx))
+    return nothing
+end
+
+function mp_syrk_recheck!(uplo, trans, alpha, beta, C, tf32, orig, sel, s1, s2, s3)
+    return mp_syrk!(uplo, trans, alpha, _mp_pick(orig, sel, s1, s2, s3), beta, C, tf32)
+end
+
+# Cast-up decided at run time: if the two inputs ended up at different
+# precisions, the lower one is read from its Float64 original.
+function mp_gemm_recheck!(transA, transB, alpha, beta, C, tf32,
+                          aorig, asel, a1, a2, a3, borig, bsel, b1, b2, b3)
+    a = _mp_pick(aorig, asel, a1, a2, a3)
+    b = _mp_pick(borig, bsel, b1, b2, b3)
+    ta, tb = eltype(a), eltype(b)
+    if ta !== tb
+        if _mp_higher(ta, tb) === ta
+            b = borig
+        else
+            a = aorig
+        end
+    end
+    return mp_gemm!(transA, transB, alpha, a, b, beta, C, tf32)
+end
+
+_mp_trace(X) = sum(view(X, LinearAlgebra.diagind(X)))
+
+function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice, tf32::Bool)
+    LinearAlgebra.checksquare(A)
+    T = Float64
+    zone = one(T)
+    mzone = -one(T)
+    uplo = 'L'
+    trans = 'T'
+
+    mb, nb = A.partitioning.blocksize
+    min_bs = min(mb, nb)
+    info = [convert(LinearAlgebra.BlasInt, 0)]
+    pmap = Matrix{DataType}(undef, 0, 0)
+    runtime_map = Matrix{DataType}(undef, 0, 0)
+    promotions = 0
+    try
+        maybe_copy_buffered(A => Blocks(min_bs, min_bs)) do A
+            Ac = A.chunks
+            mt, nt = size(Ac)
+
+            global_norm, tile_norms = tile_frobenius_norms(A)
+            pmap = precision_map(tile_norms, global_norm, accuracy; lattice)
+            # ||L||_F^2 = tr(L L') = tr(A)
+            L_norm = sqrt(sum(fetch(Dagger.@spawn _mp_trace(Ac[k, k]))::Float64 for k in 1:nt))
+            NT = nt
+
+            # Candidate types per demoted tile, lowest precision first, from
+            # the planned type up to (excluding) Float64
+            lowtypes = sort!([S for S in lattice if S !== T]; by=_mp_eps, rev=true)
+            cands = Dict{Tuple{Int,Int},Vector{DataType}}()
+            for k in 1:nt, m in (k+1):mt
+                p = pmap[m, k]
+                p === T && continue
+                cands[(m, k)] = [S for S in lowtypes if _mp_eps(S) <= _mp_eps(p)]
+            end
+            shadows = Dict{Tuple{Int,Int},Vector{DTask}}()
+            sels = Dict{Tuple{Int,Int},DTask}()
+            for k in 1:nt, m in (k+1):mt
+                haskey(cands, (m, k)) || continue
+                shadows[(m, k)] = [Dagger.@spawn _mp_alloc_shadow(S, Ac[m, k]) for S in cands[(m, k)]]
+                sels[(m, k)] = Dagger.@spawn _mp_alloc_sel(Ac[m, k])
+            end
+            slot(m, k, i) = i <= length(shadows[(m, k)]) ? shadows[(m, k)][i] : nothing
+            bounds(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ?
+                                  accuracy * L_norm / (NT * _mp_eps(cands[(m, k)][i])) : 0.0, 3)
+            maxes(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ?
+                                 Float64(floatmax(cands[(m, k)][i])) : 0.0, 3)
+            dyn(m, k) = haskey(cands, (m, k))
+
+            Dagger.spawn_datadeps() do
+                for k in range(1, mt)
+                    Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
+                    for m in range(k+1, mt)
+                        Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
+                        if dyn(m, k)
+                            s1, s2, s3 = slot(m, k, 1), slot(m, k, 2), slot(m, k, 3)
+                            Dagger.@spawn mp_demote_recheck!(Out(sels[(m, k)]), In(Ac[m, k]),
+                                                             bounds(m, k), maxes(m, k),
+                                                             Out(s1), Out(s2), Out(s3))
+                        end
+                    end
+                    for n in range(k+1, nt)
+                        if dyn(n, k)
+                            Dagger.@spawn mp_syrk_recheck!(uplo, 'N', mzone, zone, InOut(Ac[n, n]), tf32,
+                                                           In(Ac[n, k]), In(sels[(n, k)]),
+                                                           In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)))
+                        else
+                            Dagger.@spawn BLAS.syrk!(uplo, 'N', mzone, In(Ac[n, k]), zone, InOut(Ac[n, n]))
+                        end
+                        for m in range(n+1, mt)
+                            if dyn(m, k) && dyn(n, k)
+                                Dagger.@spawn mp_gemm_recheck!('N', trans, mzone, zone, InOut(Ac[m, n]), tf32,
+                                    In(Ac[m, k]), In(sels[(m, k)]), In(slot(m, k, 1)), In(slot(m, k, 2)), In(slot(m, k, 3)),
+                                    In(Ac[n, k]), In(sels[(n, k)]), In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)))
+                            else
+                                # A Float64-planned input: the other one is read
+                                # from its original too (cast-up)
+                                Dagger.@spawn BLAS.gemm!('N', trans, mzone, In(Ac[m, k]), In(Ac[n, k]), zone, InOut(Ac[m, n]))
+                            end
+                        end
+                    end
+                end
+            end
+
+            runtime_map = copy(pmap)
+            for ((m, k), sel) in sels
+                i = _mp_sel(fetch(sel))
+                runtime_map[m, k] = i == 0 ? T : cands[(m, k)][i]
+                runtime_map[m, k] === pmap[m, k] || (promotions += 1)
+            end
+        end
+    catch err
+        err isa DTaskFailedException || rethrow()
+        err = Dagger.Sch.unwrap_nested_exception(err.ex)
+        err isa PosDefException || rethrow()
+    end
+    info[1] == 0 || throw(PosDefException(info[1]))
+
+    return Cholesky(A, uplo, info[1]), pmap, (; promotions, runtime_map)
 end
 
 """
@@ -446,5 +611,5 @@ function cholesky_mp_static!(A::DArray{Float64,2}; accuracy::Float64,
     end
     info[1] == 0 || throw(PosDefException(info[1]))
 
-    return Cholesky(A, uplo, info[1]), pmap
+    return Cholesky(A, uplo, info[1]), pmap, (; promotions=0, runtime_map=pmap)
 end

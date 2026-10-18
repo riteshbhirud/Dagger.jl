@@ -138,6 +138,22 @@ end
         end
     end
 
+    @testset "recheck_on_factor, accuracy $acc" for acc in (1e-4, 1e-6, 1e-8)
+        C0, p0, s0 = Dagger.cholesky_mp!(copy(DA); accuracy=acc)
+        @test s0.promotions == 0 && s0.runtime_map == p0
+        C, pmap, stats = Dagger.cholesky_mp!(copy(DA); accuracy=acc, recheck_on_factor=true)
+        @test pmap == p0
+        rt = stats.runtime_map
+        # The recheck only ever moves a tile up (or to Float64), never down
+        for j in 1:size(pmap, 2), i in (j+1):size(pmap, 1)
+            @test Dagger._mp_eps(rt[i, j]) <= Dagger._mp_eps(pmap[i, j])
+        end
+        @test stats.promotions == count(rt[i, j] !== pmap[i, j]
+                                        for j in 1:size(pmap, 2) for i in (j+1):size(pmap, 1))
+        L = host_L(C)
+        @test norm(A - L * L') / norm(A) <= RESIDUAL_C * acc
+    end
+
     @testset "non-SPD input surfaces as PosDefException" begin
         B = copy(A)
         B[200, 200] = -1e6
