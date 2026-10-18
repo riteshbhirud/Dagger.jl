@@ -1116,4 +1116,96 @@ function __init__()
     end
 end
 
+# Mixed-precision Cholesky kernels (`Dagger.mp_gemm!`/`Dagger.mp_syrk!`) on
+# device tiles. 16-bit inputs go through gemmEx with CUBLAS_COMPUTE_32F
+# (tensor cores, Float32 accumulation); Float32 inputs use single-precision
+# cuBLAS, optionally with TF32 tensor-core math. The Float32 product is then
+# accumulated into the Float64 tile.
+const _MP_16BIT = @static if isdefined(Core, :BFloat16)
+    Union{Float16, Core.BFloat16}
+else
+    Float16
+end
+
+function _mp_with_tf32(f, on::Bool)
+    on || return f()
+    mode, prec = CUDA.math_mode(), CUDA.math_precision()
+    CUDA.math_mode!(CUDA.FAST_MATH; precision=:TensorFloat32)
+    try
+        return f()
+    finally
+        CUDA.math_mode!(mode; precision=prec)
+    end
+end
+
+_mp_f64(X::CuArray) = eltype(X) === Float64 ? X : Float64.(X)
+
+function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
+                         A::CUDA.StridedCuMatrix{TA}, B::CUDA.StridedCuMatrix{TB},
+                         beta, C::CUDA.StridedCuMatrix{TC}, tf32::Bool=false) where {TA,TB,TC}
+    # Cast-up: compute in the higher precision of the two inputs
+    Th = Dagger._mp_higher(TA, TB)
+    Ah = TA === Th ? A : Th.(A)
+    Bh = TB === Th ? B : Th.(B)
+    if Th === Float64
+        if TC === Float64
+            CUBLAS.gemm!(transA, transB, Float64(alpha), Ah, Bh, Float64(beta), C)
+        else
+            P = CUBLAS.gemm(transA, transB, Ah, Bh)
+            C .= beta .* C .+ alpha .* P
+        end
+    else
+        # 16-bit inputs: tensor-core gemmEx with Float32 accumulation.
+        # Float32 inputs: single precision, TF32 tensor cores if requested.
+        m = size(A, transA == 'N' ? 1 : 2)
+        n = size(B, transB == 'N' ? 2 : 1)
+        P = CUDA.CuMatrix{Float32}(undef, m, n)
+        _mp_with_tf32(tf32 && Th === Float32) do
+            CUBLAS.gemmEx!(transA, transB, 1f0, Ah, Bh, 0f0, P)
+        end
+        C .= beta .* C .+ alpha .* P
+    end
+    return C
+end
+
+# Static layout: solve against the Float64 diagonal tile in the off-diagonal
+# tile's compute precision (cuBLAS strsm for Float32 and 16-bit tiles).
+function Dagger.mp_trsm!(side::Char, uplo::Char, transA::Char, diag::Char, alpha,
+                         A::CUDA.StridedCuMatrix{Float64}, B::CUDA.StridedCuMatrix{TB},
+                         tf32::Bool=false) where TB
+    if TB === Float64
+        CUBLAS.trsm!(side, uplo, transA, diag, Float64(alpha), A, B)
+        return B
+    end
+    Tc = Dagger._mp_compute_type(TB)
+    Ac = Tc.(A)
+    Bc = TB === Tc ? B : Tc.(B)
+    _mp_with_tf32(tf32 && Tc === Float32) do
+        CUBLAS.trsm!(side, uplo, transA, diag, Tc(alpha), Ac, Bc)
+    end
+    Bc === B || (B .= Bc)
+    return B
+end
+
+function Dagger.mp_syrk!(uplo::Char, trans::Char, alpha,
+                         A::CUDA.StridedCuMatrix{TA}, beta,
+                         C::CUDA.StridedCuMatrix{Float64}, tf32::Bool=false) where TA
+    if TA === Float64
+        CUBLAS.syrk!(uplo, trans, Float64(alpha), A, Float64(beta), C)
+        return C
+    end
+    n = size(A, trans == 'N' ? 1 : 2)
+    P = CUDA.CuMatrix{Float32}(undef, n, n)
+    if TA <: _MP_16BIT
+        # cuBLAS has no 16-bit syrk; the gemmEx product's other triangle is unused
+        CUBLAS.gemmEx!(trans, trans == 'N' ? 'T' : 'N', 1f0, A, A, 0f0, P)
+    else
+        A32 = TA === Float32 ? A : Float32.(A)
+        _mp_with_tf32(tf32) do
+            CUBLAS.syrk!(uplo, trans, 1f0, A32, 0f0, P)
+        end
+    end
+    return Dagger._mp_tri_update!(C, P, Float64(alpha), Float64(beta), uplo)
+end
+
 end # module CUDAExt

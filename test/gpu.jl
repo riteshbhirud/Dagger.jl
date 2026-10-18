@@ -323,6 +323,8 @@ end
             test_sparse_solvers(; scope, check_tile)
             test_sparse_bare_args(; scope, T=Float32)
         end
+
+        include(joinpath(@__DIR__, "array", "linalg", "cholesky_mp_gpu.jl"))
     end
 end
 

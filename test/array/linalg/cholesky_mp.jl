@@ -119,6 +119,25 @@ end
         @test norm(A - L * L') / norm(A) <= RESIDUAL_C * acc
     end
 
+    @testset "static layout baseline, accuracy $acc" for acc in (1e-4, 1e-6, 1e-8)
+        C, pmap = Dagger.cholesky_mp_static!(copy(DA); accuracy=acc)
+        _, pmap_mp = Dagger.cholesky_mp!(copy(DA); accuracy=acc)
+        @test pmap == pmap_mp
+        L = host_L(C)
+        @test norm(A - L * L') / norm(A) <= RESIDUAL_C * acc
+    end
+
+    @testset "syrk updates only the lower triangle" begin
+        for T in (Float32, Float16)
+            Alow = T.(rand(rng, 32, 16))
+            S = rand(rng, 32, 32); S0 = copy(S)
+            Dagger.mp_syrk!('L', 'N', -1.0, Alow, 1.0, S)
+            A64 = Float64.(Float32.(Alow))
+            @test tril(S) ≈ tril(S0 - A64 * A64') rtol=1e-5
+            @test triu(S, 1) == triu(S0, 1)
+        end
+    end
+
     @testset "non-SPD input surfaces as PosDefException" begin
         B = copy(A)
         B[200, 200] = -1e6
