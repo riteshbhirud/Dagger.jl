@@ -1,5 +1,7 @@
 LinearAlgebra.cholcopy(A::DArray{T,2}) where T = copy(A)
-function potrf_checked!(uplo, A, info_arr)
+# `offset` is the global index of this diagonal tile's first column, so the
+# reported `info` names the failing column of the whole matrix, as LAPACK does.
+function potrf_checked!(uplo, A, info_arr, offset::Integer=0)
     result = move(task_processor(), LAPACK.potrf!)(uplo, A)
     # Most LAPACK backends (OpenBLAS, CUBLAS, rocBLAS, ...) return an
     # `(A, info)` tuple, but some (e.g. oneMKL via oneAPI) return only the
@@ -11,6 +13,7 @@ function potrf_checked!(uplo, A, info_arr)
         _A, info = result, 0
     end
     if info != 0
+        info += offset
         fill!(info_arr, info)
         throw(PosDefException(info))
     end
@@ -36,7 +39,7 @@ function LinearAlgebra._chol!(A::DArray{T,2}, ::Type{UpperTriangular}) where T
             mt, nt = size(Ac)
             Dagger.spawn_datadeps() do
                 for k in range(1, mt)
-                    Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info))
+                    Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
                     for n in range(k+1, nt)
                         Dagger.@spawn BLAS.trsm!('L', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[k, n]))
                     end
@@ -81,7 +84,7 @@ function LinearAlgebra._chol!(A::DArray{T,2}, ::Type{LowerTriangular}) where T
             mt, nt = size(Ac)
             Dagger.spawn_datadeps() do
                 for k in range(1, mt)
-                    Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info))
+                    Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
                     for m in range(k+1, mt)
                         Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
                     end
@@ -106,3 +109,4 @@ function LinearAlgebra._chol!(A::DArray{T,2}, ::Type{LowerTriangular}) where T
 
     return LowerTriangular(A), info[1]
 end
+
