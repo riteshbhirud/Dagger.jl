@@ -1,0 +1,135 @@
+using Random, Distributed
+
+# ‖A - LLᵀ‖_F / ‖A‖_F must stay below RESIDUAL_C * accuracy. At n=512 with
+# 64×64 tiles the measured ratio is 3e-3 to 5e-2 across 1e-4, 1e-6 and 1e-8.
+const RESIDUAL_C = 1.0
+
+# SPD matrix whose off-diagonal tile norms decay with distance from the
+# diagonal: a Gaussian kernel on sorted 1-D points, plus a diagonal shift.
+function gaussian_kernel_spd(rng, n; l=0.1, shift=0.1)
+    x = sort(rand(rng, n))
+    A = [exp(-(x[i] - x[j])^2 / l^2) for i in 1:n, j in 1:n]
+    A[diagind(A)] .+= shift
+    return A
+end
+
+# Lower factor of a `Cholesky` with DArray factors, gathered to the host.
+# (`collect(::LowerTriangular{<:DArray})` falls back to scalar indexing.)
+host_L(C::Cholesky) = tril(collect(C.factors))
+
+# Lower-triangle tiles (diagonal included) at each precision
+function lower_histogram(pmap)
+    counts = Dict{DataType,Int}()
+    for j in 1:size(pmap, 2), i in j:size(pmap, 1)
+        counts[pmap[i, j]] = get(counts, pmap[i, j], 0) + 1
+    end
+    return counts
+end
+
+@testset "tile_frobenius_norms" begin
+    for T in (Float64, Float32)
+        A = rand(T, 100, 70)
+        DA = distribute(A, Blocks(32, 32))
+        gnorm, tnorms = Dagger.tile_frobenius_norms(DA)
+        @test size(tnorms) == size(DA.chunks)
+        @test eltype(tnorms) == T
+        @test gnorm == norm(DA)
+        @test gnorm ≈ norm(A)
+        for (idx, sd) in zip(CartesianIndices(DA.chunks), DA.subdomains)
+            rows, cols = Dagger.indexes(sd)
+            @test tnorms[idx] ≈ norm(A[rows, cols])
+        end
+    end
+end
+
+@testset "precision_map" begin
+    # Bounds for global_norm=1, u_high=1e-8, NT=3:
+    #   Float32: 1e-8 / (3 * eps(Float32)) ≈ 2.796e-2
+    #   Float16: 1e-8 / (3 * eps(Float16)) ≈ 3.413e-6
+    tn = [1e-12  0.03   0.027
+          0.5    1e-12  3e-6
+          1e-3   1e-7   1e-12]
+    P = Dagger.precision_map(tn, 1.0, 1e-8)
+    @test P == [Float64 Float64 Float32
+                Float64 Float64 Float16
+                Float32 Float16 Float64]
+    @test P isa Matrix{DataType}
+
+    # The lattice limits the choice, in any order
+    @test Dagger.precision_map(tn, 1.0, 1e-8; lattice=(Float64, Float32)) ==
+          [Float64 Float64 Float32
+           Float64 Float64 Float32
+           Float32 Float32 Float64]
+    @test Dagger.precision_map(tn, 1.0, 1e-8; lattice=(Float16, Float64, Float32)) == P
+
+    # A larger NT tightens every bound
+    # (NT=30: Float32 bound ≈ 2.796e-3, Float16 bound ≈ 3.413e-7)
+    @test Dagger.precision_map(tn, 1.0, 1e-8; NT=30) ==
+          [Float64 Float64 Float64
+           Float64 Float64 Float32
+           Float32 Float16 Float64]
+
+    # A tile that passes the norm criterion but would overflow Float16
+    big = [1.0 1e5; 1e5 1.0]
+    @test Dagger.precision_map(big, 1e20, 1e-8)[2, 1] === Float32
+    @test Dagger.precision_map(big, 1e20, 1e-8; check_range=false)[2, 1] === Float16
+
+    # Diagonal tiles stay Float64 even when they would qualify
+    @test all(==(Float64), Dagger.precision_map(fill(1e-30, 4, 4), 1.0, 1e-4)[i, i] for i in 1:4)
+
+    @test_throws DimensionMismatch Dagger.precision_map(rand(3, 2), 1.0, 1e-8)
+end
+
+@testset "cholesky_mp!" begin
+    rng = MersenneTwister(1234)
+    n, bs = 512, 64
+    A = gaussian_kernel_spd(rng, n)
+    DA = distribute(A, Blocks(bs, bs))
+
+    @testset "no demotion is bit-identical to _chol!" begin
+        # BLAS results depend on its thread count, and the driver and workers
+        # usually differ, so `_chol!` only reproduces itself bit-for-bit when
+        # every process uses the same count. Pin it for this comparison.
+        others = filter(!=(myid()), procs())
+        local_threads = BLAS.get_num_threads()
+        remote_threads = [remotecall_fetch(BLAS.get_num_threads, p) for p in others]
+        try
+            BLAS.set_num_threads(1)
+            foreach(p -> remotecall_wait(BLAS.set_num_threads, p, 1), others)
+            L_ref, info_ref = LinearAlgebra._chol!(copy(DA), LowerTriangular)
+            @test info_ref == 0
+            C, pmap = Dagger.cholesky_mp!(copy(DA); accuracy=1e-300)
+            @test all(==(Float64), pmap)
+            @test C.info == 0
+            @test host_L(C) == tril(collect(parent(L_ref)))
+        finally
+            BLAS.set_num_threads(local_threads)
+            foreach(((p, t),) -> remotecall_wait(BLAS.set_num_threads, p, t), zip(others, remote_threads))
+        end
+    end
+
+    @testset "accuracy $acc" for acc in (1e-4, 1e-6, 1e-8)
+        C, pmap = Dagger.cholesky_mp!(copy(DA); accuracy=acc)
+        hist = lower_histogram(pmap)
+        @test all(pmap[i, i] === Float64 for i in 1:size(pmap, 1))
+        @test sum(values(hist)) == (n ÷ bs) * (n ÷ bs + 1) ÷ 2
+        # The criterion must actually demote tiles on this matrix
+        @test get(hist, Float64, 0) < sum(values(hist))
+        L = host_L(C)
+        @test norm(A - L * L') / norm(A) <= RESIDUAL_C * acc
+    end
+
+    @testset "non-SPD input surfaces as PosDefException" begin
+        B = copy(A)
+        B[200, 200] = -1e6
+        DB = distribute(B, Blocks(bs, bs))
+        err = try
+            Dagger.cholesky_mp!(DB; accuracy=1e-6)
+            nothing
+        catch e
+            e
+        end
+        @test err isa PosDefException
+        @test err.info == 200
+    end
+end
