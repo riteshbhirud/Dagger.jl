@@ -787,28 +787,126 @@ Dagger.move(from_proc::CPUProc, to_proc::ROCArrayDeviceProc, x::Chunk{T}) where 
     Dagger.move(from_proc, to_proc, fetch(x))
 
 # Task execution
+
+# Runs one Dagger task's kernel on the current Julia task.
+function _execute_body(proc::ROCArrayDeviceProc, f, args, kwargs, tls, writes)
+    @nospecialize f args kwargs
+    Dagger.set_tls!(tls)
+    with_context!(proc)
+    copy_task = Dagger.is_move_task(f) ?
+                Threads.atomic_add!(COPY_TASK_COUNT, UInt64(1)) + UInt64(1) : UInt64(0)
+    result = if copy_task == 0
+        Base.@invokelatest f(args...; kwargs...)
+    else
+        Dagger.with(COPY_TASK => copy_task) do
+            Base.@invokelatest f(args...; kwargs...)
+        end
+    end
+    _record_task!(proc.device_id, f, args, result, writes, copy_task)
+    # N.B. Synchronization must be done when accessing result or args
+    return result
+end
+
+# --- Optional per-device task pool (DAGGER_CUDA_TASK_POOL=1) ---------------
+#
+# The same design as CUDAExt's pool (see there for the measurements). AMDGPU's
+# rocBLAS/rocSOLVER handles are task-local as well, so with a fresh task per
+# kernel, every kernel takes a handle that returns to the cache only once GC
+# finalizes the task. The environment variable is shared with CUDAExt, so one
+# setting covers both backends. Not yet run on AMD hardware.
+const TASK_POOL_ENABLED = Ref(false)
+const TASK_POOL_SIZE = Ref(4)
+const TASK_POOL_HITS = Threads.Atomic{Int}(0)
+const TASK_POOL_MISSES = Threads.Atomic{Int}(0)
+
+# Run `ex` under `scope`, a value captured with `Core.current_scope()` on
+# another task (the same lowering `Base.ScopedValues.with` uses).
+macro _in_scope(scope, ex)
+    return Expr(:tryfinally, esc(ex), nothing, esc(scope))
+end
+
+struct PoolWork
+    proc::ROCArrayDeviceProc
+    f::Any
+    args::Any
+    kwargs::Any
+    tls::Any
+    writes::Any
+    scope::Any
+end
+struct PoolWorker
+    inbox::Channel{PoolWork}
+    outbox::Channel{Tuple{Bool,Any}}
+end
+struct DevicePool
+    idle::Channel{PoolWorker}
+end
+const DEVICE_POOLS = Dict{Int,DevicePool}()
+const DEVICE_POOLS_LOCK = ReentrantLock()
+
+function _pool_worker_loop(pool::DevicePool, w::PoolWorker)
+    try
+        for work in w.inbox
+            res = try
+                (true, @_in_scope work.scope _execute_body(work.proc, work.f, work.args,
+                                                           work.kwargs, work.tls, work.writes))
+            catch err
+                (false, CapturedException(err, catch_backtrace()))
+            end
+            put!(w.outbox, res)
+            put!(pool.idle, w)
+        end
+    catch err
+        @error "ROCm task pool worker died" exception=(err, catch_backtrace())
+    end
+end
+
+function _device_pool(proc::ROCArrayDeviceProc)
+    @lock DEVICE_POOLS_LOCK get!(DEVICE_POOLS, proc.device_id) do
+        n = TASK_POOL_SIZE[]
+        pool = DevicePool(Channel{PoolWorker}(n))
+        for _ in 1:n
+            w = PoolWorker(Channel{PoolWork}(1), Channel{Tuple{Bool,Any}}(1))
+            # Long-lived: must not inherit whichever caller created the pool
+            t = Task(() -> _pool_worker_loop(pool, w))
+            t.sticky = false
+            Dagger.clear_task_scope!(t)
+            schedule(t)
+            put!(pool.idle, w)
+        end
+        pool
+    end
+end
+
+# An idle worker, or `nothing` without blocking
+function _pool_try_acquire(proc::ROCArrayDeviceProc)
+    pool = _device_pool(proc)
+    @lock pool.idle begin
+        isready(pool.idle) ? take!(pool.idle) : nothing
+    end
+end
+
 function Dagger.execute!(proc::ROCArrayDeviceProc, f, args...; kwargs...)
     @nospecialize f args kwargs
     tls = Dagger.get_tls()
     spec = tls.task_spec
     writes = spec isa Dagger.Sch.TaskSpec && spec.options !== nothing ?
              spec.options.writes : nothing
-    task = Threads.@spawn begin
-        Dagger.set_tls!(tls)
-        with_context!(proc)
-        copy_task = Dagger.is_move_task(f) ?
-                    Threads.atomic_add!(COPY_TASK_COUNT, UInt64(1)) + UInt64(1) : UInt64(0)
-        result = if copy_task == 0
-            Base.@invokelatest f(args...; kwargs...)
-        else
-            Dagger.with(COPY_TASK => copy_task) do
-                Base.@invokelatest f(args...; kwargs...)
+    @static if VERSION >= v"1.11-"
+        if TASK_POOL_ENABLED[]
+            w = _pool_try_acquire(proc)
+            if w === nothing
+                Threads.atomic_add!(TASK_POOL_MISSES, 1)
+            else
+                Threads.atomic_add!(TASK_POOL_HITS, 1)
+                put!(w.inbox, PoolWork(proc, f, args, kwargs, tls, writes, Core.current_scope()))
+                ok, val = take!(w.outbox)
+                ok || throw(val)
+                return val
             end
         end
-        _record_task!(proc.device_id, f, args, result, writes, copy_task)
-        # N.B. Synchronization must be done when accessing result or args
-        return result
     end
+    task = Threads.@spawn _execute_body(proc, f, args, kwargs, tls, writes)
 
     try
         fetch(task)
@@ -1005,6 +1103,8 @@ const CONTEXTS = Dict{Int, HIPContext}()
 const STREAMS = Dict{Int, HIPStream}()
 
 function __init__()
+    TASK_POOL_ENABLED[] = VERSION >= v"1.11-" && get(ENV, "DAGGER_CUDA_TASK_POOL", "0") == "1"
+    TASK_POOL_SIZE[] = max(1, parse(Int, get(ENV, "DAGGER_CUDA_TASK_POOL_SIZE", "4")))
     if AMDGPU.functional()
         for device_id in 1:length(AMDGPU.devices())
             dev = AMDGPU.devices()[device_id]
@@ -1022,6 +1122,78 @@ function __init__()
             end
         end
     end
+end
+
+# Mixed-precision Cholesky kernels on device tiles. 16-bit inputs (Float16,
+# BFloat16) go through rocBLAS gemm_ex with Float32 output and compute (the
+# counterpart of CUDAExt's gemmEx path). Everything else, including Float32 and
+# cast-up to Float64, falls back to the generic kernels in core, which use
+# rocBLAS through ROCArray's `*` and triangular `rdiv!`. AMDGPU 2.1 exposes
+# gemm_ex only as the raw `rocblas_gemm_ex_64` binding, which is called here.
+# Not yet run on AMD hardware.
+const _MP_16BIT = @static if isdefined(Core, :BFloat16)
+    Union{Float16, Core.BFloat16}
+else
+    Float16
+end
+const _RB = AMDGPU.rocBLAS
+_rocblas_dtype(::Type{Float16}) = _RB.rocblas_datatype_f16_r
+_rocblas_dtype(::Type{Float32}) = _RB.rocblas_datatype_f32_r
+@static if isdefined(Core, :BFloat16)
+    _rocblas_dtype(::Type{Core.BFloat16}) = _RB.rocblas_datatype_bf16_r
+end
+_rocblas_op(c::Char) = c == 'N' ? _RB.rocblas_operation_none :
+                       c == 'T' ? _RB.rocblas_operation_transpose :
+                       _RB.rocblas_operation_conjugate_transpose
+
+# C = op(A) * op(B) for 16-bit A, B and Float32 C (beta = 0)
+function _mp_gemm_ex!(transA::Char, transB::Char, A::AMDGPU.ROCMatrix{T}, B::AMDGPU.ROCMatrix{T},
+                      C::AMDGPU.ROCMatrix{Float32}) where T
+    m = size(A, transA == 'N' ? 1 : 2)
+    k = size(A, transA == 'N' ? 2 : 1)
+    n = size(B, transB == 'N' ? 2 : 1)
+    if size(C) != (m, n) || size(B, transB == 'N' ? 1 : 2) != k
+        throw(DimensionMismatch("gemm_ex: incompatible operand sizes"))
+    end
+    alpha, beta = Ref{Float32}(1f0), Ref{Float32}(0f0)
+    lda, ldb, ldc = max(1, stride(A, 2)), max(1, stride(B, 2)), max(1, stride(C, 2))
+    dt, f32 = _rocblas_dtype(T), _rocblas_dtype(Float32)
+    _RB.rocblas_gemm_ex_64(_RB.handle(), _rocblas_op(transA), _rocblas_op(transB),
+                           m, n, k, alpha, A, dt, lda, B, dt, ldb, beta,
+                           C, f32, ldc, C, f32, ldc, f32,
+                           _RB.rocblas_gemm_algo_standard, Int32(0), UInt32(0))
+    return C
+end
+
+const _GENERIC_GEMM = Tuple{Char,Char,Any,Any,Any,Any,Any,Bool}
+const _GENERIC_SYRK = Tuple{Char,Char,Any,Any,Any,Any,Bool}
+
+function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
+                         A::AMDGPU.ROCMatrix{TA}, B::AMDGPU.ROCMatrix{TB},
+                         beta, C::AMDGPU.ROCMatrix{TC}, tf32::Bool=false) where {TA,TB,TC}
+    Th = Dagger._mp_higher(TA, TB)
+    if Th <: _MP_16BIT
+        Ah = TA === Th ? A : Th.(A)
+        Bh = TB === Th ? B : Th.(B)
+        P = AMDGPU.ROCMatrix{Float32}(undef, size(A, transA == 'N' ? 1 : 2),
+                                      size(B, transB == 'N' ? 2 : 1))
+        _mp_gemm_ex!(transA, transB, Ah, Bh, P)
+        C .= beta .* C .+ alpha .* P
+        return C
+    end
+    return invoke(Dagger.mp_gemm!, _GENERIC_GEMM, transA, transB, alpha, A, B, beta, C, tf32)
+end
+
+function Dagger.mp_syrk!(uplo::Char, trans::Char, alpha, A::AMDGPU.ROCMatrix{TA}, beta,
+                         C::AMDGPU.ROCMatrix{Float64}, tf32::Bool=false) where TA
+    if TA <: _MP_16BIT
+        n = size(A, trans == 'N' ? 1 : 2)
+        P = AMDGPU.ROCMatrix{Float32}(undef, n, n)
+        # rocBLAS has no 16-bit syrk; the other triangle of the product is unused
+        _mp_gemm_ex!(trans, trans == 'N' ? 'T' : 'N', A, A, P)
+        return Dagger._mp_tri_update!(C, P, Float64(alpha), Float64(beta), uplo)
+    end
+    return invoke(Dagger.mp_syrk!, _GENERIC_SYRK, uplo, trans, alpha, A, beta, C, tf32)
 end
 
 end # module ROCExt
