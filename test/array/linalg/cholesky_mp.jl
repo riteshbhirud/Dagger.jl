@@ -182,6 +182,46 @@ end
         @test norm(A - L * L') / norm(A) <= RESIDUAL_C * acc
     end
 
+    @testset "cast before transfer moves fewer bytes" begin
+        # Bytes Datadeps copies between memory spaces, from :datadeps_copy logs
+        function copied_bytes(logs)
+            total = 0
+            for (_, wl) in logs
+                haskey(wl, :timeline) || continue
+                for i in eachindex(wl[:core])
+                    e = wl[:core][i]
+                    (e.category === :datadeps_copy && e.kind === :finish) || continue
+                    p = wl[:timeline][i]
+                    p.from_space == p.to_space && continue
+                    a = p.from_arg
+                    T = eltype(Dagger.chunktype(a))
+                    total += (a isa Dagger.ChunkView ? prod(length, a.slices) : prod(size(a.domain))) * sizeof(T)
+                end
+            end
+            return total
+        end
+        function logged_run(cbt)
+            Dagger.enable_logging!(; timeline=true, all_task_deps=false, tasknames=false)
+            try
+                C, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, cast_before_transfer=cbt)
+                return C, copied_bytes(Dagger.fetch_logs!())
+            finally
+                Dagger.disable_logging!()
+            end
+        end
+        if length(procs()) > 1
+            C0, b0 = logged_run(false)
+            C1, b1 = logged_run(true)
+            @test b1 < b0
+            for C in (C0, C1)
+                L = host_L(C)
+                @test norm(A - L * L') / norm(A) <= RESIDUAL_C * 1e-6
+            end
+        else
+            @test_skip "needs Distributed workers to move data between memory spaces"
+        end
+    end
+
     @testset "non-SPD input surfaces as PosDefException" begin
         B = copy(A)
         B[200, 200] = -1e6

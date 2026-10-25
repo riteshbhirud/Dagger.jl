@@ -291,6 +291,26 @@ function mp_trsm!(side::Char, uplo::Char, transA::Char, diag::Char, alpha, A, B,
     return B
 end
 
+# --- Cast before transfer (v2 prototype) -----------------------------------
+
+# Whether `cholesky_mp!` casts tiles before they move between memory spaces;
+# read per call so tests and benchmarks can toggle it.
+cast_before_transfer_default() = get(ENV, "DAGGER_MP_CAST_BEFORE_TRANSFER", "0") == "1"
+
+# `trsm` followed by the demotion of its result, as one task, so the
+# conversion runs on the device that produced the Float64 tile and only the
+# lower-precision shadow leaves it. The trsm is the backend's (via `move`, as
+# `potrf_checked!` does), so device tiles use device BLAS.
+function trsm_demote!(side, uplo, transA, diag, alpha, A, B, S)
+    move(task_processor(), BLAS.trsm!)(side, uplo, transA, diag, alpha, A, B)
+    S .= B
+    return nothing
+end
+function trsm_demote_recheck!(side, uplo, transA, diag, alpha, A, B, sel, bounds, maxes, s1, s2, s3)
+    move(task_processor(), BLAS.trsm!)(side, uplo, transA, diag, alpha, A, B)
+    return mp_demote_recheck!(sel, B, bounds, maxes, s1, s2, s3)
+end
+
 """
     cholesky_mp!(A::DArray{Float64,2}; accuracy, lattice=(Float64, Float32, Float16))
         -> (C::Cholesky, pmap::Matrix{DataType})
@@ -324,14 +344,28 @@ passes. If none passes, it stores nothing, and consumers read the Float64
 original. Each demoted tile then holds one preallocated shadow per candidate
 type, and consumers choose between them when they run.
 
+With `cast_before_transfer=true` (default from `DAGGER_MP_CAST_BEFORE_TRANSFER=1`),
+tiles are cast before they move between memory spaces:
+1. Each demoted tile's `trsm` and its demotion run as one task
+   (`trsm_demote!`), so the conversion happens where the Float64 tile was
+   produced, and only the shadow travels to consumers on other devices.
+2. When a `gemm`'s two inputs have different precisions, the lower one is read
+   from its shadow and cast up in the kernel, instead of being read from its
+   Float64 original. The criterion already admitted that tile at its
+   precision, and the product is still computed in the higher precision of
+   the two. Only the bytes moved get smaller.
+This is a v2 prototype: it changes what moves and, through (2), which values
+the cast-up `gemm`s read.
+
 The third return value is `(; promotions, runtime_map)`. `promotions` counts
 tiles whose runtime type differs from `pmap`, and `runtime_map` has the types
 actually used (equal to `pmap` without the recheck).
 """
 function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                       lattice=(Float64, Float32, Float16),
-                      recheck_on_factor::Bool=false)
-    recheck_on_factor && return _cholesky_mp_recheck!(A; accuracy, lattice)
+                      recheck_on_factor::Bool=false,
+                      cast_before_transfer::Bool=cast_before_transfer_default())
+    recheck_on_factor && return _cholesky_mp_recheck!(A; accuracy, lattice, cast_before_transfer)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -356,8 +390,10 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
             # Whether an update reads input (m, k) from its shadow when its other
             # input has precision `other`. Cast-up: if `other` is higher, the
             # Float64 original of (m, k) is read instead.
+            # (With cast-before-transfer, a demoted input is always read from
+            # its shadow, and the kernel casts it up.)
             use_shadow(m, k, other) =
-                (p = planned(m, k); p !== T && _mp_key(p) <= _mp_key(other))
+                (p = planned(m, k); p !== T && (cast_before_transfer || _mp_key(p) <= _mp_key(other)))
 
             # Allocate (and later write) a shadow only for tiles some update
             # actually reads through it.
@@ -381,9 +417,14 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                 for k in range(1, mt)
                     Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
                     for m in range(k+1, mt)
-                        Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
-                        if haskey(shadow, (m, k))
-                            Dagger.@spawn demote!(Out(shadow[(m, k)]), In(Ac[m, k]))
+                        if cast_before_transfer && haskey(shadow, (m, k))
+                            Dagger.@spawn trsm_demote!('R', uplo, trans, 'N', zone, In(Ac[k, k]),
+                                                       InOut(Ac[m, k]), Out(shadow[(m, k)]))
+                        else
+                            Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
+                            if haskey(shadow, (m, k))
+                                Dagger.@spawn demote!(Out(shadow[(m, k)]), In(Ac[m, k]))
+                            end
                         end
                     end
                     for n in range(k+1, nt)
@@ -471,7 +512,8 @@ end
 
 _mp_trace(X) = sum(view(X, LinearAlgebra.diagind(X)))
 
-function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice)
+function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
+                               cast_before_transfer::Bool=false)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -526,12 +568,20 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice)
                 for k in range(1, mt)
                     Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
                     for m in range(k+1, mt)
-                        Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
-                        if dyn(m, k)
+                        if cast_before_transfer && dyn(m, k)
                             s1, s2, s3 = slot(m, k, 1), slot(m, k, 2), slot(m, k, 3)
-                            Dagger.@spawn mp_demote_recheck!(Out(sels[(m, k)]), In(Ac[m, k]),
-                                                             bounds(m, k), maxes(m, k),
-                                                             Out(s1), Out(s2), Out(s3))
+                            Dagger.@spawn trsm_demote_recheck!('R', uplo, trans, 'N', zone, In(Ac[k, k]),
+                                                               InOut(Ac[m, k]), Out(sels[(m, k)]),
+                                                               bounds(m, k), maxes(m, k),
+                                                               Out(s1), Out(s2), Out(s3))
+                        else
+                            Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
+                            if dyn(m, k)
+                                s1, s2, s3 = slot(m, k, 1), slot(m, k, 2), slot(m, k, 3)
+                                Dagger.@spawn mp_demote_recheck!(Out(sels[(m, k)]), In(Ac[m, k]),
+                                                                 bounds(m, k), maxes(m, k),
+                                                                 Out(s1), Out(s2), Out(s3))
+                            end
                         end
                     end
                     for n in range(k+1, nt)

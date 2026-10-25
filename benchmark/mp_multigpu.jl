@@ -20,7 +20,8 @@
 #   DAGGER_MP_NS             default 16384,32768
 #   DAGGER_MP_TILES          default 1024,2048
 #   DAGGER_MP_ACCS           default 1e-4,1e-6,1e-8
-#   DAGGER_MP_VARIANTS       default f64,mp,mp_recheck,static
+#   DAGGER_MP_VARIANTS       default f64,mp,mp_recheck,static; also mp_cbt
+#                            (cholesky_mp! with cast_before_transfer=true)
 #   DAGGER_MP_REPS           default 3
 #   DAGGER_MP_RESIDUAL       1 (default) or 0
 #   DAGGER_MP_RESIDUAL_MAX_N default 16384
@@ -75,6 +76,9 @@ function run_variant(v, D, acc)
             parent(L), nothing, nothing
         elseif v == "mp"
             C, p, s = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE); C.factors, p, s
+        elseif v == "mp_cbt"
+            # v2 prototype: cast before transfer (see cholesky_mp!'s docstring)
+            C, p, s = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE, cast_before_transfer=true); C.factors, p, s
         elseif v == "mp_recheck"
             C, p, s = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE, recheck_on_factor=true); C.factors, p, s
         elseif v == "static"
