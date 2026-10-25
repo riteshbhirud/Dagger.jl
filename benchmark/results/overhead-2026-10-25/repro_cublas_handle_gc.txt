@@ -1,0 +1,4 @@
+CUDA.jl 6.4.2, NVIDIA A100-PCIE-40GB, threads=8, 6000 gemms of 512x512
+same Julia task for every gemm               wall=  0.18s  gc= 0.00s  gc_pauses=    0  allocd=    2.8 MB
+fresh Threads.@spawn task per gemm (serial)  wall= 27.86s  gc= 2.97s  gc_pauses= 4712  allocd=   15.7 MB
+fresh task per gemm, 8 in flight             wall=  4.19s  gc= 1.19s  gc_pauses=  916  allocd=   15.9 MB

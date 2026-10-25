@@ -1,0 +1,43 @@
+error in running finalizer: ErrorException("task switch not allowed from inside gc finalizer")
+ijl_error at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/rtutils.c:43
+ijl_switch at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/task.c:676
+try_yieldto at ./task.jl:1143
+wait at ./task.jl:1229
+yield at ./task.jl:1084
+slowlock at ./lock.jl:218
+lock at ./lock.jl:195 [inlined]
+lock at ./condition.jl:75 [inlined]
+lock at ./channels.jl:642 [inlined]
+close at ./channels.jl:201
+close at ./channels.jl:199 [inlined]
+#34 at src/utils/reuse.jl:601
+jfptr_YY.34_28927 at /home/rbhirud_umass_edu/.julia/compiled/v1.12/Dagger/0a2f8_LYrye.so (unknown line)
+run_finalizer at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/gc-common.c:180
+jl_gc_run_finalizers_in_list at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/gc-common.c:270
+run_finalizers at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/gc-common.c:316
+ijl_gc_collect at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/gc-stock.c:3497
+gc at ./gcutils.jl:133 [inlined]
+pop! at CUDACore/6N8AA/src/utils/cache.jl:40
+new_state at cuBLAS/FMi2C/src/cuBLAS.jl:124
+#handle##1 at cuBLAS/FMi2C/src/cuBLAS.jl:135 [inlined]
+get! at ./dict.jl:458
+handle at cuBLAS/FMi2C/src/cuBLAS.jl:134
+gemm! at cuBLAS/FMi2C/src/wrappers.jl:0
+unknown function (ip: 0x76d94d2cbc3b) at (unknown file)
+jl_apply at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/julia.h:2391 [inlined]
+jl_f_invokelatest at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/builtins.c:881
+#57 at ext/CUDAExt.jl:769
+unknown function (ip: 0x76d94d2c4390) at (unknown file)
+jl_apply at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/julia.h:2391 [inlined]
+start_task at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/task.c:1252
+fatal: error thrown and no exception handler available.
+ErrorException("attempt to switch to exited task")
+ijl_error at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/rtutils.c:43
+ijl_switch at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/task.c:674
+try_yieldto at ./task.jl:1143
+wait at ./task.jl:1229
+task_done_hook at ./task.jl:868
+jfptr_task_done_hook_59905.1 at /home/rbhirud_umass_edu/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/lib/julia/sys.so (unknown line)
+jl_apply at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/julia.h:2391 [inlined]
+jl_finish_task at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/task.c:341
+start_task at /cache/build/builder-amdci5-4/julialang/julia-release-1-dot-12/src/task.c:1263

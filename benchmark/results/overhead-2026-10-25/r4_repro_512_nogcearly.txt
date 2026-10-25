@@ -1,0 +1,10 @@
+host=ece-gpu002 gpu=NVIDIA A100-PCIE-40GB julia=1.12.6 threads=8
+Dagger=0.22.6 CUDA.jl=6.4.2 JULIA_CUDA_GC_EARLY=false
+n=16384 tile=512 NT=32 kernel tasks/call=5984
+call   wall_s    gc_s   gc_n   full   alloc_MB  cuda_live cuda_free    thunks   equiv  strong    del  mempool
+1       15.82    1.93    196      0     1363.0      6.00G    30.76G      8036   10083    8035      0    18120
+2        3.17    1.92    192      0      128.6      8.00G    30.70G      8036   15046    8035      0    23083
+3        3.25    1.98    189      0      133.4      8.00G    28.70G      8036   15046    8035      0    23083
+4        2.94    1.79    189      0      136.2      8.02G    28.70G      8036   15046    8035      0    23083
+5        2.85    1.74    185      0      140.9      8.02G    28.70G      8036   15046    8035      0    23083
+6        3.09    1.86    183      0      150.9      8.02G    28.70G      8036   15046    8035      0    23083
