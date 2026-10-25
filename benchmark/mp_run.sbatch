@@ -35,6 +35,11 @@ if [ ! -f "$ENV_DIR/Manifest.toml" ]; then
     "$JULIA" "$REPO/benchmark/mp_env_setup.jl" "$ENV_DIR" "$DAGGER_MP_DEVICE"
 fi
 
+# List variables use ':' between items on the sbatch command line, because
+# `sbatch --export` splits on commas; translate them back for the harness.
+for v in DAGGER_MP_NS DAGGER_MP_TILES DAGGER_MP_ACCS DAGGER_MP_VARIANTS DAGGER_MP_LATTICE; do
+    [ -n "${!v:-}" ] && export "$v=${!v//:/,}"
+done
 export JULIA_NUM_THREADS="$THREADS"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 # Kernels on long-lived per-device tasks (CUDA); default on for GPU runs.

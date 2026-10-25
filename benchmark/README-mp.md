@@ -10,7 +10,7 @@ These scripts time `Dagger.cholesky_mp!` (mixed precision), `cholesky_mp!(; rech
 | `mp_multigpu.jl`, `mp_multigpu.sbatch` | All GPUs of one process, with Datadeps transfer accounting |
 | `chol_tile_sweep.jl`, `chol_overhead_profile.jl`, `repro_*.jl` | Overhead analysis; see `overhead-report.md` |
 
-Commands are run from the repository root. `julia` must be on `PATH`, or set `DAGGER_MP_JULIA=/path/to/julia`. Julia 1.11 or later is needed for `DAGGER_CUDA_TASK_POOL`, and 1.12 is what these were validated with.
+Commands are run from the repository root. **Inside `sbatch --export=...`, separate list items with `:` rather than `,`** (`DAGGER_MP_TILES=1024:2048:4096`). `--export` splits on commas, and both `.sbatch` scripts translate `:` back to `,`. `julia` must be on `PATH`, or set `DAGGER_MP_JULIA=/path/to/julia`. Julia 1.11 or later is needed for `DAGGER_CUDA_TASK_POOL`, and 1.12 is what these were validated with.
 
 ## One-time setup
 
@@ -30,7 +30,7 @@ Replace `<partition>` (and add `--account=...`) for your site:
 
 ```bash
 sbatch -p <partition> --gpus=1 --cpus-per-task=16 --mem=64G \
-  --export=ALL,DAGGER_MP_DEVICE=cuda,DAGGER_MP_ENV=$PWD/../envs/mp_cuda,DAGGER_MP_NS=16384,DAGGER_MP_TILES=1024,2048,4096 \
+  --export=ALL,DAGGER_MP_DEVICE=cuda,DAGGER_MP_ENV=$PWD/../envs/mp_cuda,DAGGER_MP_NS=16384,DAGGER_MP_TILES=1024:2048:4096 \
   benchmark/mp_run.sbatch
 ```
 
@@ -45,7 +45,7 @@ DAGGER_MP_DEVICE=cuda DAGGER_CUDA_TASK_POOL=1 DAGGER_MP_NS=16384 DAGGER_MP_TILES
 
 ```bash
 sbatch -p <partition> --gpus=1 --cpus-per-task=16 --mem=64G \
-  --export=ALL,DAGGER_MP_DEVICE=rocm,DAGGER_MP_ENV=$PWD/../envs/mp_rocm,DAGGER_MP_NS=16384,DAGGER_MP_TILES=1024,2048,4096 \
+  --export=ALL,DAGGER_MP_DEVICE=rocm,DAGGER_MP_ENV=$PWD/../envs/mp_rocm,DAGGER_MP_NS=16384,DAGGER_MP_TILES=1024:2048:4096 \
   benchmark/mp_run.sbatch
 ```
 
@@ -60,7 +60,7 @@ sbatch -p <partition> --gpus=1 --cpus-per-task=16 --mem=64G \
 sbatch -p gpu-preempt --gres=gpu:a100:4 benchmark/mp_multigpu.sbatch     # Unity, 4x A100
 ```
 
-This runs n=16384 and 32768, tiles 1024 and 2048, for Float64, mixed, mixed + recheck and static. For every row a separate logged run counts the bytes Datadeps copies, split by direction (`gpu_gpu`, `host_gpu`, ...) and element type. The counts come from the payloads of `:datadeps_copy` events, so they cover Datadeps copies, not argument moves of tasks outside Datadeps regions.
+This runs n=16384 and 32768, tiles 1024 and 2048, for Float64, mixed, mixed with cast-before-transfer (`mp_cbt`), mixed + recheck and static. For every row a separate logged run counts the bytes Datadeps copies, split by direction (`gpu_gpu`, `host_gpu`, ...) and element type. The counts come from the payloads of `:datadeps_copy` events, so they cover Datadeps copies, not argument moves of tasks outside Datadeps regions.
 
 Residuals are computed outside all timings: per row for n ≤ 16384 (`DAGGER_MP_RESIDUAL_MAX_N`), and once per (tile, variant) for larger n. `DAGGER_MP_PLACE=host` starts the tiles in host memory instead, which exercises the accounting on a single GPU.
 
