@@ -243,7 +243,10 @@ function mp_syrk!(uplo::Char, trans::Char, alpha, A, beta, C, tf32::Bool=false)
     Tc = _mp_compute_type(eltype(A))
     Ac = _mp_tf32(_mp_as(Tc, A), tf32)
     n = size(A, trans == 'N' ? 1 : 2)
-    if Ac isa StridedMatrix{<:LinearAlgebra.BlasFloat}
+    # Host BLAS only for CPU arrays: GPU arrays are strided too, and would hand
+    # device pointers to host BLAS (AGENTS.md lesson 78). Backends without
+    # their own method (e.g. ROCm) take the generic product below.
+    if Ac isa Matrix{<:LinearAlgebra.BlasFloat}
         P = Matrix{Tc}(undef, n, n)
         BLAS.syrk!(uplo, trans, one(Tc), Ac, zero(Tc), P)
     else
@@ -273,7 +276,17 @@ function mp_trsm!(side::Char, uplo::Char, transA::Char, diag::Char, alpha, A, B,
     Tc = _mp_compute_type(eltype(B))
     Ac = _mp_tf32(Tc.(A), tf32)
     Bc = tf32 ? _mp_tf32(Tc.(B), tf32) : (eltype(B) === Tc ? B : Tc.(B))
-    BLAS.trsm!(side, uplo, transA, diag, Tc(alpha), Ac, Bc)
+    if Bc isa Matrix{<:LinearAlgebra.BlasFloat}
+        BLAS.trsm!(side, uplo, transA, diag, Tc(alpha), Ac, Bc)
+    else
+        # Device arrays without a backend method: triangular division, which
+        # GPU array packages map to their own trsm
+        Tri = uplo == 'L' ? (diag == 'U' ? LinearAlgebra.UnitLowerTriangular : LinearAlgebra.LowerTriangular) :
+                            (diag == 'U' ? LinearAlgebra.UnitUpperTriangular : LinearAlgebra.UpperTriangular)
+        opA = _mp_op(transA, Tri(Ac))
+        isone(alpha) || (Bc .*= Tc(alpha))
+        side == 'R' ? LinearAlgebra.rdiv!(Bc, opA) : LinearAlgebra.ldiv!(opA, Bc)
+    end
     Bc === B || (B .= Bc)
     return B
 end
