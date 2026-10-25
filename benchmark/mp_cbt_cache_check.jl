@@ -1,7 +1,7 @@
 # Item 1: cast-before-transfer with two memory spaces on one node (A100 VRAM +
 # host RAM, via a scope over the GPU and two CPU threads of this process).
 # Item 2: precision-copy cache, conversions counted at n=16384, tile 1024.
-#   julia -t 8 --project=envs/gpu r11_cbt_cache.jl [item1|item2|both]
+#   julia -t 8 --project=<env with Dagger + CUDA + BFloat16s> benchmark/mp_cbt_cache_check.jl [item1|item2|both]
 using Dagger, CUDA, BFloat16s, LinearAlgebra, Random, Printf
 what = get(ARGS, 1, "both")
 const LAT = (Float64, Float32, Dagger.TF32, BFloat16, Float16)
