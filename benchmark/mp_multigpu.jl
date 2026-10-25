@@ -9,6 +9,9 @@
 #   - a separate logged run whose `:datadeps_copy` events give the bytes
 #     moved by Datadeps, split by direction (GPU->GPU, host->GPU, ...) and by
 #     element type
+#   - a separate `CUDA.@profile` run for GPU busy time. With several GPUs the
+#     profiler's figure is a sum over devices, so the busy fraction is
+#     reported against NGPU x wall time
 #   - the residual ||A - LL'||_F/||A||_F, computed outside the timing on one
 #     GPU, for n <= DAGGER_MP_RESIDUAL_MAX_N; larger n get one residual per
 #     (tile, variant) at the last accuracy, computed after all timings
@@ -127,6 +130,9 @@ fmt_acct(acc) = join(("$(d):$(T isa Type ? nameof(T) : T)=$(c)x/$(round(b / 2^20
                       for ((d, T), (c, b)) in sort(collect(acc); by=x -> (string(x[1][1]), string(x[1][2])))), " ")
 gpu_gpu_bytes(acc, pred) = sum((b for ((d, T), (_, b)) in acc if d === :gpu_gpu && pred(T)); init=0)
 
+gpu_busy_s(prof) = (m = match(r"GPU was busy for ([0-9.]+) (s|ms|µs)", sprint(show, prof));
+                    m === nothing ? NaN : parse(Float64, m[1]) / (m[2] == "s" ? 1 : m[2] == "ms" ? 1e3 : 1e6))
+
 lower_hist(p) = (c = Dict{DataType,Int}(); for j in 1:size(p, 2), i in j:size(p, 1); c[p[i, j]] = get(c, p[i, j], 0) + 1; end; c)
 hist_str(p) = p === nothing ? "" : join((string(get(lower_hist(p), T, 0)) for T in LATTICE), "/")
 
@@ -141,7 +147,7 @@ function main()
               "# driver=$(CUDA.driver_version()) runtime=$(CUDA.runtime_version()) CUDA.jl=$(pkgversion(CUDA)) julia=$(VERSION) threads=$(Threads.nthreads())",
               "# dagger=$(pkgversion(Dagger)) dagger_commit=$(dagger_commit()) DAGGER_CUDA_TASK_POOL=$pool place=$PLACE reps=$REPS (median; warmup excluded)",
               "# lattice=$(join(string.(nameof.(LATTICE)), '/')); transfers = Datadeps copies from :datadeps_copy logs, by direction and element type",
-              "n,tile,accuracy,variant,median_s,min_s,max_s,speedup_vs_f64,residual,residual_over_accuracy,hist_lower,gpu_gpu_MiB,gpu_gpu_f64_MiB,gpu_gpu_lowprec_MiB,transfers"]
+              "n,tile,accuracy,variant,median_s,min_s,max_s,speedup_vs_f64,gpu_busy_s,gpu_busy_frac,residual,residual_over_accuracy,hist_lower,gpu_gpu_MiB,gpu_gpu_f64_MiB,gpu_gpu_lowprec_MiB,transfers"]
     open(io -> foreach(l -> println(io, l), header), OUT, "w"); foreach(println, header)
     deferred = Tuple{Int,Int,String,Float64}[]
     for n in NS
@@ -167,15 +173,18 @@ function main()
                 run_variant(v, D, acc)
                 acct = transfer_accounting(Dagger.fetch_logs!())
                 Dagger.disable_logging!()
+                # Separate profiled run for GPU busy time
+                D = fresh(D0)
+                busy = gpu_busy_s(CUDA.@profile trace=false run_variant(v, D, acc))
                 r = NaN
                 if RESIDUAL && n <= RESIDUAL_MAX_N
                     r = residual(A, F)
                 elseif RESIDUAL && acc == last(ACCS)
                     push!(deferred, (n, bs, v, acc))
                 end
-                row = @sprintf("%d,%d,%s,%s,%.4f,%.4f,%.4f,%.3f,%s,%s,%s,%.1f,%.1f,%.1f,%s",
+                row = @sprintf("%d,%d,%s,%s,%.4f,%.4f,%.4f,%.3f,%.4f,%.3f,%s,%s,%s,%.1f,%.1f,%.1f,%s",
                                n, bs, v == "f64" ? "any" : string(acc), v, med, minimum(times), maximum(times),
-                               t64 / med, isnan(r) ? "" : @sprintf("%.3e", r),
+                               t64 / med, busy, busy / (NGPU * med), isnan(r) ? "" : @sprintf("%.3e", r),
                                isnan(r) || v == "f64" ? "" : @sprintf("%.3e", r / acc), hist_str(pmap),
                                gpu_gpu_bytes(acct, _ -> true) / 2^20, gpu_gpu_bytes(acct, ==(Float64)) / 2^20,
                                gpu_gpu_bytes(acct, T -> T !== Float64) / 2^20, fmt_acct(acct))
