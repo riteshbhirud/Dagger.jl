@@ -754,28 +754,139 @@ Dagger.move(from_proc::CPUProc, to_proc::CuArrayDeviceProc, x::Chunk{T}) where {
     Dagger.move(from_proc, to_proc, fetch(x))
 
 # Task execution
+
+# Runs one Dagger task's kernel on the current Julia task.
+function _execute_body(proc::CuArrayDeviceProc, f, args, kwargs, tls, writes)
+    @nospecialize f args kwargs
+    Dagger.set_tls!(tls)
+    with_context!(proc)
+    copy_task = Dagger.is_move_task(f) ?
+                Threads.atomic_add!(COPY_TASK_COUNT, UInt64(1)) + UInt64(1) : UInt64(0)
+    result = if copy_task == 0
+        Base.@invokelatest f(args...; kwargs...)
+    else
+        Dagger.with(COPY_TASK => copy_task) do
+            Base.@invokelatest f(args...; kwargs...)
+        end
+    end
+    _record_task!(proc.device, f, args, result, writes, copy_task)
+    # N.B. Synchronization must be done when accessing result or args
+    return result
+end
+
+# --- Optional per-device task pool (DAGGER_CUDA_TASK_POOL=1) ---------------
+#
+# By default every task runs on a fresh `Threads.@spawn`ed Julia task.
+# CUDA.jl's cuBLAS/cuSOLVER handles are task-local, so each such task takes a
+# handle from CUDACore's `HandleCache`, and a finished task's handle only
+# returns to the cache when GC finalizes the task. With more than
+# `max_entries` (32) active handles, every request runs `GC.gc(false)`, which
+# came to ~60% of the wall time of a 5984-task Cholesky on an A100 (see
+# benchmark/overhead-report.md).
+#
+# With the pool on, each device has `DAGGER_CUDA_TASK_POOL_SIZE` (default 4)
+# long-lived worker tasks that keep their handles across kernels. A kernel
+# runs on an idle worker, under the caller's dynamic scope (Dagger options,
+# metrics regions); if none is idle it falls back to a fresh task, so a kernel
+# that waits on another kernel of the same device cannot exhaust the pool and
+# deadlock. Julia 1.10's ScopedValues compat package keeps the scope
+# elsewhere, so the pool is only available on 1.11+.
+const TASK_POOL_ENABLED = Ref(false)
+const TASK_POOL_SIZE = Ref(4)
+# Kernels run on a pool worker, and kernels that fell back to a fresh task
+const TASK_POOL_HITS = Threads.Atomic{Int}(0)
+const TASK_POOL_MISSES = Threads.Atomic{Int}(0)
+
+# Run `ex` under `scope`, a value captured with `Core.current_scope()` on
+# another task (the same lowering `Base.ScopedValues.with` uses).
+macro _in_scope(scope, ex)
+    return Expr(:tryfinally, esc(ex), nothing, esc(scope))
+end
+
+struct PoolWork
+    proc::CuArrayDeviceProc
+    f::Any
+    args::Any
+    kwargs::Any
+    tls::Any
+    writes::Any
+    scope::Any
+end
+struct PoolWorker
+    inbox::Channel{PoolWork}
+    outbox::Channel{Tuple{Bool,Any}}
+end
+struct DevicePool
+    idle::Channel{PoolWorker}
+end
+const DEVICE_POOLS = Dict{Int,DevicePool}()
+const DEVICE_POOLS_LOCK = ReentrantLock()
+
+function _pool_worker_loop(pool::DevicePool, w::PoolWorker)
+    try
+        for work in w.inbox
+            res = try
+                (true, @_in_scope work.scope _execute_body(work.proc, work.f, work.args,
+                                                           work.kwargs, work.tls, work.writes))
+            catch err
+                (false, CapturedException(err, catch_backtrace()))
+            end
+            put!(w.outbox, res)
+            put!(pool.idle, w)
+        end
+    catch err
+        # Only reachable if the loop itself fails; the caller of the work in
+        # flight (if any) would wait forever, so make it visible.
+        @error "CUDA task pool worker died" exception=(err, catch_backtrace())
+    end
+end
+
+function _device_pool(proc::CuArrayDeviceProc)
+    @lock DEVICE_POOLS_LOCK get!(DEVICE_POOLS, proc.device) do
+        n = TASK_POOL_SIZE[]
+        pool = DevicePool(Channel{PoolWorker}(n))
+        for _ in 1:n
+            w = PoolWorker(Channel{PoolWork}(1), Channel{Tuple{Bool,Any}}(1))
+            # Long-lived: must not inherit whichever caller created the pool
+            t = Task(() -> _pool_worker_loop(pool, w))
+            t.sticky = false
+            Dagger.clear_task_scope!(t)
+            schedule(t)
+            put!(pool.idle, w)
+        end
+        pool
+    end
+end
+
+# An idle worker, or `nothing` without blocking
+function _pool_try_acquire(proc::CuArrayDeviceProc)
+    pool = _device_pool(proc)
+    @lock pool.idle begin
+        isready(pool.idle) ? take!(pool.idle) : nothing
+    end
+end
+
 function Dagger.execute!(proc::CuArrayDeviceProc, f, args...; kwargs...)
     @nospecialize f args kwargs
     tls = Dagger.get_tls()
     spec = tls.task_spec
     writes = spec isa Dagger.Sch.TaskSpec && spec.options !== nothing ?
              spec.options.writes : nothing
-    task = Threads.@spawn begin
-        Dagger.set_tls!(tls)
-        with_context!(proc)
-        copy_task = Dagger.is_move_task(f) ?
-                    Threads.atomic_add!(COPY_TASK_COUNT, UInt64(1)) + UInt64(1) : UInt64(0)
-        result = if copy_task == 0
-            Base.@invokelatest f(args...; kwargs...)
-        else
-            Dagger.with(COPY_TASK => copy_task) do
-                Base.@invokelatest f(args...; kwargs...)
+    @static if VERSION >= v"1.11-"
+        if TASK_POOL_ENABLED[]
+            w = _pool_try_acquire(proc)
+            if w === nothing
+                Threads.atomic_add!(TASK_POOL_MISSES, 1)
+            else
+                Threads.atomic_add!(TASK_POOL_HITS, 1)
+                put!(w.inbox, PoolWork(proc, f, args, kwargs, tls, writes, Core.current_scope()))
+                ok, val = take!(w.outbox)
+                ok || throw(val)
+                return val
             end
         end
-        _record_task!(proc.device, f, args, result, writes, copy_task)
-        # N.B. Synchronization must be done when accessing result or args
-        return result
     end
+    task = Threads.@spawn _execute_body(proc, f, args, kwargs, tls, writes)
 
     try
         fetch(task)
@@ -1098,6 +1209,8 @@ const CONTEXTS = Dict{Int, CuContext}()
 const STREAMS = Dict{Int, CuStream}()
 
 function __init__()
+    TASK_POOL_ENABLED[] = VERSION >= v"1.11-" && get(ENV, "DAGGER_CUDA_TASK_POOL", "0") == "1"
+    TASK_POOL_SIZE[] = max(1, parse(Int, get(ENV, "DAGGER_CUDA_TASK_POOL_SIZE", "4")))
     if CUDA.has_cuda()
         for dev in CUDA.devices()
             @debug "Registering CUDA GPU processor with Dagger: $dev"

@@ -19,8 +19,12 @@ A[diagind(A)] .+= 0.1
 gpu_busy_s(prof) = (m = match(r"GPU was busy for ([0-9.]+) (s|ms|µs)", sprint(show, prof));
                     m === nothing ? NaN : parse(Float64, m[1]) / (m[2] == "s" ? 1 : m[2] == "ms" ? 1e3 : 1e6))
 flops = n^3 / 3
-println("host=$(gethostname()) gpu=$(CUDA.name(CUDA.device())) threads=$(Threads.nthreads()) Dagger=$(pkgversion(Dagger)) CUDA.jl=$(pkgversion(CUDA))")
-println("n,tile,NT,kernel_tasks,median_wall_s,min_wall_s,gc_s,gpu_busy_s,gpu_busy_frac,gflops,tasks_per_s,overhead_us_per_task")
+# Task pool counters (ext/CUDAExt.jl), when the extension defines them
+const EXT = Base.get_extension(Dagger, :CUDAExt)
+pool_on() = EXT !== nothing && isdefined(EXT, :TASK_POOL_ENABLED) && EXT.TASK_POOL_ENABLED[]
+pool_counts() = EXT !== nothing && isdefined(EXT, :TASK_POOL_HITS) ? (EXT.TASK_POOL_HITS[], EXT.TASK_POOL_MISSES[]) : (0, 0)
+println("host=$(gethostname()) gpu=$(CUDA.name(CUDA.device())) threads=$(Threads.nthreads()) Dagger=$(pkgversion(Dagger)) CUDA.jl=$(pkgversion(CUDA)) task_pool=$(pool_on())")
+println("n,tile,NT,kernel_tasks,median_wall_s,min_wall_s,gc_s,gc_frac,gpu_busy_s,gpu_busy_frac,gflops,tasks_per_s,overhead_us_per_task,pool_hits,pool_misses")
 for bs in tiles
     nt = n ÷ bs
     ntasks = nt + nt * (nt - 1) + (nt * (nt - 1) * (nt - 2)) ÷ 6
@@ -35,16 +39,19 @@ for bs in tiles
     end
     run!(fresh())                                        # warmup
     walls = Float64[]; gcs = Float64[]
+    h0, m0 = pool_counts()
     for _ in 1:3
         D = fresh(); GC.gc()
         tm = @timed run!(D)
         push!(walls, tm.time); push!(gcs, tm.gctime)
     end
+    h1, m1 = pool_counts()
     D = fresh()
     busy = gpu_busy_s(CUDA.@profile trace=false run!(D))
     w = median(walls)
-    @printf("%d,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.0f,%.1f,%.1f\n", n, bs, nt, ntasks, w, minimum(walls),
-            median(gcs), busy, busy / w, flops / w / 1e9, ntasks / w, (w - busy) / ntasks * 1e6)
+    @printf("%d,%d,%d,%d,%.3f,%.3f,%.3f,%.2f,%.3f,%.3f,%.0f,%.1f,%.1f,%d,%d\n", n, bs, nt, ntasks, w, minimum(walls),
+            median(gcs), median(gcs) / w, busy, busy / w, flops / w / 1e9, ntasks / w, (w - busy) / ntasks * 1e6,
+            h1 - h0, m1 - m0)
     flush(stdout)
     DG = D = nothing; GC.gc(); CUDA.reclaim()
 end
