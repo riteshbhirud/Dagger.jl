@@ -9,14 +9,13 @@
 #   DAGGER_MP_NS       comma-separated n        (default 4096,8192,16384,32768)
 #   DAGGER_MP_TILES    comma-separated tile size (default 256,512,1024)
 #   DAGGER_MP_ACCS     comma-separated accuracy (default 1e-4,1e-6,1e-8)
-#   DAGGER_MP_VARIANTS comma-separated subset of f64,f32,mp,mp_tf32,mp_recheck,static
+#   DAGGER_MP_VARIANTS comma-separated subset of f64,f32,mp,mp_recheck,static
 #   DAGGER_MP_REPS     timed repetitions (default 3; one extra untimed warmup)
 #
 # Variants, all timed from a materialized input to a synchronized result:
 #   f64        plain Float64 `_chol!` (lower)
 #   f32        plain Float32 `_chol!` on a Float32 copy (conversion not timed)
 #   mp         `cholesky_mp!`: norms + precision map + demote-after-trsm
-#   mp_tf32    `cholesky_mp!(; tf32=true)` (Float32 products on TF32 tensor cores)
 #   mp_recheck `cholesky_mp!(; recheck_on_factor=true)`, skipped if unsupported
 #   static     `cholesky_mp_static!`: same map, all tiles converted up front
 #
@@ -31,7 +30,7 @@ envlist(name, default, f) = map(f, split(get(ENV, name, default), ','; keepempty
 const NS = envlist("DAGGER_MP_NS", "4096,8192,16384,32768", s -> parse(Int, s))
 const TILES = envlist("DAGGER_MP_TILES", "256,512,1024", s -> parse(Int, s))
 const ACCS = envlist("DAGGER_MP_ACCS", "1e-4,1e-6,1e-8", s -> parse(Float64, s))
-const VARIANTS = envlist("DAGGER_MP_VARIANTS", "f64,f32,mp,mp_tf32,mp_recheck,static", String)
+const VARIANTS = envlist("DAGGER_MP_VARIANTS", "f64,f32,mp,mp_recheck,static", String)
 const REPS = parse(Int, get(ENV, "DAGGER_MP_REPS", "3"))
 const OUT = get(ARGS, 1, "mp_cholesky_$(DEVICE).csv")
 
@@ -43,7 +42,8 @@ NWORKERS > 0 && addprocs(NWORKERS; lazy=false, exeflags=`--project=$(Base.active
 if DEVICE == "cuda"
     using CUDA, BFloat16s
     const SCOPE = Dagger.scope(worker=1, cuda_gpu=GPU_INDEX)
-    const LATTICE = (Float64, Float32, BFloat16, Float16)
+    # TF32 is a lattice entry (Float32 storage, TF32 tensor-core products)
+    const LATTICE = (Float64, Float32, Dagger.TF32, BFloat16, Float16)
     device_sync() = CUDA.synchronize()
     to_device(A) = CuArray(A)
     free_device!(x) = CUDA.unsafe_free!(x)
@@ -123,6 +123,7 @@ lower_hist(pmap) = (c = Dict{DataType,Int}();
                         c[pmap[i, j]] = get(c, pmap[i, j], 0) + 1
                     end; c)
 hist_str(h) = join((string(get(h, T, 0)) for T in LATTICE), "/")
+lat_names() = join((string(nameof(T)) for T in LATTICE), "/")
 
 supports_recheck() = :recheck_on_factor in Base.kwarg_decl(first(methods(Dagger.cholesky_mp!)))
 
@@ -146,9 +147,6 @@ function run_variant(v, D64, D32, acc)
                 parent(L), nothing
             elseif v == "mp"
                 C, p = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE)
-                C.factors, p
-            elseif v == "mp_tf32"
-                C, p = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE, tf32=true)
                 C.factors, p
             elseif v == "mp_recheck"
                 C, p = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE, recheck_on_factor=true)
@@ -181,7 +179,7 @@ function main()
         "# driver=$(info.driver) runtime=$(info.runtime) $(info.backend_pkg)",
         "# julia=$(VERSION) dagger=$(pkgversion(Dagger)) dagger_commit=$(dagger_commit())",
         "# julia_threads=$(Threads.nthreads()) workers=$(nworkers() == 1 && nprocs() == 1 ? 0 : nworkers()) blas_threads_per_proc=1 reps=$REPS (median; warmup excluded)",
-        "# lattice=$(join(string.(LATTICE), '/'))",
+        "# lattice=$(lat_names())",
         "n,tile,accuracy,variant,median_s,min_s,max_s,residual,residual_over_accuracy,speedup_vs_f64,hist_lower,status",
     ]
     open(OUT, "w") do io
@@ -260,7 +258,7 @@ function write_markdown(csv)
     md = replace(csv, r"\.csv$" => "") * ".md"
     open(md, "w") do io
         foreach(l -> println(io, "<!-- ", lstrip(l, ['#', ' ']), " -->"), meta)
-        println(io, "| n | tile | accuracy | variant | median (s) | speedup vs f64 | residual | residual/accuracy | tiles $(join(string.(LATTICE), '/')) | status |")
+        println(io, "| n | tile | accuracy | variant | median (s) | speedup vs f64 | residual | residual/accuracy | tiles $(lat_names()) | status |")
         println(io, "|---|---|---|---|---|---|---|---|---|---|")
         for r in rows
             println(io, "| ", join((r[1], r[2], r[3], r[4], r[5], r[10], r[8], r[9], r[11], r[12]), " | "), " |")

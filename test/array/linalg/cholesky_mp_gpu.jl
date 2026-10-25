@@ -14,7 +14,7 @@ end
 
 @testset "Mixed-precision Cholesky (CUDA)" begin
     gscope = Dagger.scope(worker=1, cuda_gpu=1)
-    lattice = (Float64, Float32, MP_BF16..., Float16)
+    lattice = (Float64, Float32, Dagger.TF32, MP_BF16..., Float16)
     resid(A, C) = (L = tril(collect(C.factors)); norm(A - L * L') / norm(A))
     @testset "n=$n, tiles=$bs" for (n, bs) in ((2048, 256), (4096, 512))
         A = gpu_mp_kernel_spd(n)

@@ -117,6 +117,33 @@ end
 # `syrk`/`gemm` are demoted.
 
 """
+    Dagger.TF32
+
+Precision marker for TensorFloat-32: Float32 storage and range, with the
+products of tiles at this precision computed on TF32 tensor cores (10
+explicit mantissa bits). Its machine epsilon is `2^-10` (unit roundoff
+`2^-11`), the same as Float16's. In a lattice it sits above Float16 (it has
+the same precision and a wider range), below Float32 and above BFloat16. On
+the CPU, TF32 products are emulated by rounding the Float32 operands to 10
+mantissa bits.
+"""
+struct TF32 end
+
+# Machine epsilon of `T` as a Float64, so types without promotion rules
+# between them (Float16, BFloat16) compare, and bounds are computed in Float64.
+_mp_eps(::Type{T}) where T = Float64(eps(T))
+_mp_eps(::Type{TF32}) = 2.0^-10
+_mp_floatmax(::Type{T}) where T = Float64(floatmax(T))
+_mp_floatmax(::Type{TF32}) = Float64(floatmax(Float32))
+# Element type a tile of precision `T` is stored in
+_mp_storage(::Type{T}) where T = T
+_mp_storage(::Type{TF32}) = Float32
+# Precision order: smaller epsilon is higher; at equal epsilon, wider storage
+# (more range) is higher, so TF32 ranks above Float16.
+_mp_key(::Type{T}) where T = (_mp_eps(T), -sizeof(_mp_storage(T)))
+
+
+"""
     precision_map(tile_norms, global_norm, u_high;
                   lattice=(Float64, Float32, Float16),
                   NT=size(tile_norms, 1), check_range=true) -> Matrix{DataType}
@@ -129,6 +156,12 @@ target `u_high`. Tile `(i, j)` gets the lowest-precision `T` in `lattice` with
 and stays `Float64` when no type qualifies. Diagonal tiles are always
 `Float64`.
 
+`lattice` may contain `Dagger.TF32`. Precisions are ordered by `eps`, and at
+equal `eps` the type with the wider range ranks higher, so the order is
+Float64 > Float32 > TF32 > Float16 > BFloat16. The lowest admissible type
+is chosen, so a tile qualifying for both Float16 and TF32 gets Float16,
+unless Float16's range check rejects it.
+
 `NT` defaults to the number of tiles per dimension. With that choice each
 tile's rounding error is below `u_high * global_norm / NT`, so the errors of
 all `NT^2` tiles sum (in Frobenius norm) to at most `u_high * global_norm`.
@@ -136,10 +169,6 @@ With `check_range`, a type is also rejected when the tile's norm is not
 below `floatmax(T)`. The Frobenius norm bounds every entry, so this keeps the
 tile's entries from overflowing.
 """
-# Unit roundoff of `T` as a Float64, so types without promotion rules between
-# them (Float16, BFloat16) compare, and bounds are computed in Float64.
-_mp_eps(::Type{T}) where T = Float64(eps(T))
-
 function precision_map(tile_norms::AbstractMatrix{<:Real}, global_norm::Real, u_high::Real;
                        lattice=(Float64, Float32, Float16),
                        NT::Integer=size(tile_norms, 1),
@@ -148,7 +177,7 @@ function precision_map(tile_norms::AbstractMatrix{<:Real}, global_norm::Real, u_
     mt == nt || throw(DimensionMismatch("precision_map needs a square tile grid, got $mt×$nt"))
     u_high > 0 || throw(ArgumentError("u_high must be positive, got $u_high"))
     # Highest precision first, so the last type that passes is the lowest one.
-    types = sort!(collect(DataType, lattice); by=_mp_eps)
+    types = sort!(collect(DataType, lattice); by=_mp_key)
     pmap = Matrix{DataType}(undef, mt, nt)
     for j in 1:nt, i in 1:mt
         T = Float64
@@ -156,7 +185,7 @@ function precision_map(tile_norms::AbstractMatrix{<:Real}, global_norm::Real, u_
             norm_ij = tile_norms[i, j]
             for S in types
                 bound = u_high * global_norm / (NT * _mp_eps(S))
-                if norm_ij < bound && (!check_range || norm_ij < Float64(floatmax(S)))
+                if norm_ij < bound && (!check_range || norm_ij < _mp_floatmax(S))
                     T = S
                 end
             end
@@ -171,13 +200,23 @@ demote!(dst, src) = (dst .= src; nothing)
 
 # Allocate a tile shaped like `x` with element type `T`. Spawned on the tile
 # so the shadow is allocated where the tile lives.
-_mp_alloc_shadow(::Type{T}, x) where T = similar(x, T)
+_mp_alloc_shadow(::Type{T}, x) where T = similar(x, _mp_storage(T))
 
 # 16-bit products (Float16, BFloat16) are accumulated in Float32, as
 # tensor-core GEMMs (cuBLAS gemmEx with CUBLAS_COMPUTE_32F) do.
 _mp_compute_type(::Type{T}) where T = sizeof(T) < 4 ? Float32 : T
 _mp_as(::Type{T}, X) where T = eltype(X) === T ? X : T.(X)
 _mp_op(trans::Char, X) = trans == 'N' ? X : trans == 'T' ? LinearAlgebra.transpose(X) : LinearAlgebra.adjoint(X)
+
+# Round a Float32 to TF32 (10 explicit mantissa bits, round to nearest even),
+# emulating TF32 tensor-core inputs on the CPU. Device methods use the hardware.
+function _mp_tf32_round(x::Float32)
+    isfinite(x) || return x
+    u = reinterpret(UInt32, x)
+    u += 0x00000fff + ((u >> 13) & 0x00000001)
+    return reinterpret(Float32, u & 0xffffe000)
+end
+_mp_tf32(X, tf32::Bool) = tf32 && eltype(X) === Float32 ? _mp_tf32_round.(X) : X
 
 # `C = beta*C + alpha*P` on the `uplo` triangle of `C` only (diagonal
 # included); the other triangle is neither read nor written.
@@ -197,12 +236,12 @@ function _mp_tri_update!(C, P, alpha, beta, uplo::Char)
 end
 
 # `C = beta*C + alpha*op(A)*op(A)'` on the `uplo` triangle of `C` (Float64),
-# with the product computed in `_mp_compute_type(eltype(A))`. Like
-# `BLAS.syrk!`, the other triangle of `C` is left untouched. `tf32` only
-# affects device methods (see the CUDA extension).
+# with the product computed in `_mp_compute_type(eltype(A))`, or in TF32 when
+# `tf32` (the tile's precision is `TF32`). Like `BLAS.syrk!`, the other
+# triangle of `C` is left untouched.
 function mp_syrk!(uplo::Char, trans::Char, alpha, A, beta, C, tf32::Bool=false)
     Tc = _mp_compute_type(eltype(A))
-    Ac = _mp_as(Tc, A)
+    Ac = _mp_tf32(_mp_as(Tc, A), tf32)
     n = size(A, trans == 'N' ? 1 : 2)
     if Ac isa StridedMatrix{<:LinearAlgebra.BlasFloat}
         P = Matrix{Tc}(undef, n, n)
@@ -213,15 +252,15 @@ function mp_syrk!(uplo::Char, trans::Char, alpha, A, beta, C, tf32::Bool=false)
     return _mp_tri_update!(C, P, alpha, beta, uplo)
 end
 
-# The higher precision of two float types (smaller unit roundoff). Unlike
-# `promote_type`, this is defined for Float16 and BFloat16.
-_mp_higher(::Type{A}, ::Type{B}) where {A,B} = _mp_eps(A) <= _mp_eps(B) ? A : B
+# The higher of two precisions (see `_mp_key`). Unlike `promote_type`, this is
+# defined for Float16 and BFloat16, and for the `TF32` marker.
+_mp_higher(::Type{A}, ::Type{B}) where {A,B} = _mp_key(A) <= _mp_key(B) ? A : B
 
 # `C = beta*C + alpha*op(A)*op(B)`, computed in the higher precision of `A`
 # and `B` (cast-up) and accumulated into `C`, whose own type may be lower.
 function mp_gemm!(transA::Char, transB::Char, alpha, A, B, beta, C, tf32::Bool=false)
     Tc = _mp_compute_type(_mp_higher(eltype(A), eltype(B)))
-    P = _mp_op(transA, _mp_as(Tc, A)) * _mp_op(transB, _mp_as(Tc, B))
+    P = _mp_op(transA, _mp_tf32(_mp_as(Tc, A), tf32)) * _mp_op(transB, _mp_tf32(_mp_as(Tc, B), tf32))
     C .= beta .* C .+ alpha .* P
     return C
 end
@@ -232,8 +271,8 @@ end
 # in their reduced precision for the whole factorization.
 function mp_trsm!(side::Char, uplo::Char, transA::Char, diag::Char, alpha, A, B, tf32::Bool=false)
     Tc = _mp_compute_type(eltype(B))
-    Ac = Tc.(A)
-    Bc = eltype(B) === Tc ? B : Tc.(B)
+    Ac = _mp_tf32(Tc.(A), tf32)
+    Bc = tf32 ? _mp_tf32(Tc.(B), tf32) : (eltype(B) === Tc ? B : Tc.(B))
     BLAS.trsm!(side, uplo, transA, diag, Tc(alpha), Ac, Bc)
     Bc === B || (B .= Bc)
     return B
@@ -278,9 +317,8 @@ actually used (equal to `pmap` without the recheck).
 """
 function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                       lattice=(Float64, Float32, Float16),
-                      tf32::Bool=false,
                       recheck_on_factor::Bool=false)
-    recheck_on_factor && return _cholesky_mp_recheck!(A; accuracy, lattice, tf32)
+    recheck_on_factor && return _cholesky_mp_recheck!(A; accuracy, lattice)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -306,7 +344,7 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
             # input has precision `other`. Cast-up: if `other` is higher, the
             # Float64 original of (m, k) is read instead.
             use_shadow(m, k, other) =
-                (p = planned(m, k); p !== T && _mp_eps(p) <= _mp_eps(other))
+                (p = planned(m, k); p !== T && _mp_key(p) <= _mp_key(other))
 
             # Allocate (and later write) a shadow only for tiles some update
             # actually reads through it.
@@ -340,7 +378,7 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                         if pa === T
                             Dagger.@spawn BLAS.syrk!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]))
                         else
-                            Dagger.@spawn mp_syrk!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]), tf32)
+                            Dagger.@spawn mp_syrk!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]), pa === TF32)
                         end
                         for m in range(n+1, mt)
                             a, pa = src(m, k, planned(n, k))
@@ -348,7 +386,8 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                             if pa === T && pb === T
                                 Dagger.@spawn BLAS.gemm!('N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]))
                             else
-                                Dagger.@spawn mp_gemm!('N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]), tf32)
+                                Dagger.@spawn mp_gemm!('N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]),
+                                                  pa === TF32 && pb === TF32)
                             end
                         end
                     end
@@ -372,7 +411,10 @@ end
 _mp_alloc_sel(x) = fill!(similar(x, Int8, 1), Int8(0))
 _mp_sel(sel::Array) = Int(sel[1])
 _mp_sel(sel) = Int(Array(sel)[1])
-_mp_pick(orig, sel, s1, s2, s3) = (i = _mp_sel(sel); i == 0 ? orig : (s1, s2, s3)[i])
+# The tile and its precision. `types` names the candidates' precisions:
+# TF32 and Float32 shadows share a storage type, so `eltype` cannot.
+_mp_pick(orig, sel, types, s1, s2, s3) =
+    (i = _mp_sel(sel); i == 0 ? (orig, Float64) : ((s1, s2, s3)[i], types[i]))
 
 # Store `L` in the lowest-precision candidate whose bound it meets, and record
 # the choice in `sel`. Candidates are ordered lowest precision first; unused
@@ -392,30 +434,31 @@ function mp_demote_recheck!(sel, L, bounds::NTuple{3,Float64}, maxes::NTuple{3,F
     return nothing
 end
 
-function mp_syrk_recheck!(uplo, trans, alpha, beta, C, tf32, orig, sel, s1, s2, s3)
-    return mp_syrk!(uplo, trans, alpha, _mp_pick(orig, sel, s1, s2, s3), beta, C, tf32)
+function mp_syrk_recheck!(uplo, trans, alpha, beta, C, types, orig, sel, s1, s2, s3)
+    a, pa = _mp_pick(orig, sel, types, s1, s2, s3)
+    return mp_syrk!(uplo, trans, alpha, a, beta, C, pa === TF32)
 end
 
 # Cast-up decided at run time: if the two inputs ended up at different
 # precisions, the lower one is read from its Float64 original.
-function mp_gemm_recheck!(transA, transB, alpha, beta, C, tf32,
-                          aorig, asel, a1, a2, a3, borig, bsel, b1, b2, b3)
-    a = _mp_pick(aorig, asel, a1, a2, a3)
-    b = _mp_pick(borig, bsel, b1, b2, b3)
-    ta, tb = eltype(a), eltype(b)
-    if ta !== tb
-        if _mp_higher(ta, tb) === ta
-            b = borig
+function mp_gemm_recheck!(transA, transB, alpha, beta, C,
+                          atypes, aorig, asel, a1, a2, a3,
+                          btypes, borig, bsel, b1, b2, b3)
+    a, pa = _mp_pick(aorig, asel, atypes, a1, a2, a3)
+    b, pb = _mp_pick(borig, bsel, btypes, b1, b2, b3)
+    if pa !== pb
+        if _mp_higher(pa, pb) === pa
+            b, pb = borig, Float64
         else
-            a = aorig
+            a, pa = aorig, Float64
         end
     end
-    return mp_gemm!(transA, transB, alpha, a, b, beta, C, tf32)
+    return mp_gemm!(transA, transB, alpha, a, b, beta, C, pa === TF32 && pb === TF32)
 end
 
 _mp_trace(X) = sum(view(X, LinearAlgebra.diagind(X)))
 
-function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice, tf32::Bool)
+function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -436,18 +479,20 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
 
             global_norm, tile_norms = tile_frobenius_norms(A)
             pmap = precision_map(tile_norms, global_norm, accuracy; lattice)
-            # ||L||_F^2 = tr(L L') = tr(A)
+            # The recheck applies the criterion to the factor: L scales like
+            # sqrt(A), so ||L_mk||_F is compared against ||L||_F rather than
+            # ||A||_F. ||L||_F is exact and cheap: ||L||_F^2 = tr(L L') = tr(A).
             L_norm = sqrt(sum(fetch(Dagger.@spawn _mp_trace(Ac[k, k]))::Float64 for k in 1:nt))
             NT = nt
 
             # Candidate types per demoted tile, lowest precision first, from
             # the planned type up to (excluding) Float64
-            lowtypes = sort!([S for S in lattice if S !== T]; by=_mp_eps, rev=true)
+            lowtypes = sort!(DataType[S for S in lattice if S !== T]; by=_mp_key, rev=true)
             cands = Dict{Tuple{Int,Int},Vector{DataType}}()
             for k in 1:nt, m in (k+1):mt
                 p = pmap[m, k]
                 p === T && continue
-                cands[(m, k)] = [S for S in lowtypes if _mp_eps(S) <= _mp_eps(p)]
+                cands[(m, k)] = [S for S in lowtypes if _mp_key(S) <= _mp_key(p)]
             end
             shadows = Dict{Tuple{Int,Int},Vector{DTask}}()
             sels = Dict{Tuple{Int,Int},DTask}()
@@ -460,7 +505,8 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
             bounds(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ?
                                   accuracy * L_norm / (NT * _mp_eps(cands[(m, k)][i])) : 0.0, 3)
             maxes(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ?
-                                 Float64(floatmax(cands[(m, k)][i])) : 0.0, 3)
+                                 _mp_floatmax(cands[(m, k)][i]) : 0.0, 3)
+            types(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ? cands[(m, k)][i] : nothing, 3)
             dyn(m, k) = haskey(cands, (m, k))
 
             Dagger.spawn_datadeps() do
@@ -477,7 +523,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                     end
                     for n in range(k+1, nt)
                         if dyn(n, k)
-                            Dagger.@spawn mp_syrk_recheck!(uplo, 'N', mzone, zone, InOut(Ac[n, n]), tf32,
+                            Dagger.@spawn mp_syrk_recheck!(uplo, 'N', mzone, zone, InOut(Ac[n, n]), types(n, k),
                                                            In(Ac[n, k]), In(sels[(n, k)]),
                                                            In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)))
                         else
@@ -485,9 +531,9 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                         end
                         for m in range(n+1, mt)
                             if dyn(m, k) && dyn(n, k)
-                                Dagger.@spawn mp_gemm_recheck!('N', trans, mzone, zone, InOut(Ac[m, n]), tf32,
-                                    In(Ac[m, k]), In(sels[(m, k)]), In(slot(m, k, 1)), In(slot(m, k, 2)), In(slot(m, k, 3)),
-                                    In(Ac[n, k]), In(sels[(n, k)]), In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)))
+                                Dagger.@spawn mp_gemm_recheck!('N', trans, mzone, zone, InOut(Ac[m, n]),
+                                    types(m, k), In(Ac[m, k]), In(sels[(m, k)]), In(slot(m, k, 1)), In(slot(m, k, 2)), In(slot(m, k, 3)),
+                                    types(n, k), In(Ac[n, k]), In(sels[(n, k)]), In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)))
                             else
                                 # A Float64-planned input: the other one is read
                                 # from its original too (cast-up)
@@ -516,7 +562,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
 end
 
 """
-    cholesky_mp_static!(A::DArray{Float64,2}; accuracy, lattice=(Float64, Float32, Float16), tf32=false)
+    cholesky_mp_static!(A::DArray{Float64,2}; accuracy, lattice=(Float64, Float32, Float16))
         -> (C::Cholesky, pmap::Matrix{DataType})
 
 Baseline for [`cholesky_mp!`](@ref): the static, offline layout used by tile
@@ -534,8 +580,7 @@ The tiles are converted back to Float64 at the end, so the factor is returned
 as a Float64 DArray like `cholesky_mp!`'s.
 """
 function cholesky_mp_static!(A::DArray{Float64,2}; accuracy::Float64,
-                             lattice=(Float64, Float32, Float16),
-                             tf32::Bool=false)
+                             lattice=(Float64, Float32, Float16))
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -577,20 +622,23 @@ function cholesky_mp_static!(A::DArray{Float64,2}; accuracy::Float64,
                         if stored(m, k) === T
                             Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
                         else
-                            Dagger.@spawn mp_trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(tile(m, k)), tf32)
+                            Dagger.@spawn mp_trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(tile(m, k)),
+                                                  stored(m, k) === TF32)
                         end
                     end
                     for n in range(k+1, nt)
                         if stored(n, k) === T
                             Dagger.@spawn BLAS.syrk!(uplo, 'N', mzone, In(Ac[n, k]), zone, InOut(Ac[n, n]))
                         else
-                            Dagger.@spawn mp_syrk!(uplo, 'N', mzone, In(tile(n, k)), zone, InOut(Ac[n, n]), tf32)
+                            Dagger.@spawn mp_syrk!(uplo, 'N', mzone, In(tile(n, k)), zone, InOut(Ac[n, n]),
+                                                  stored(n, k) === TF32)
                         end
                         for m in range(n+1, mt)
                             if stored(m, k) === T && stored(n, k) === T && stored(m, n) === T
                                 Dagger.@spawn BLAS.gemm!('N', trans, mzone, In(Ac[m, k]), In(Ac[n, k]), zone, InOut(Ac[m, n]))
                             else
-                                Dagger.@spawn mp_gemm!('N', trans, mzone, In(tile(m, k)), In(tile(n, k)), zone, InOut(tile(m, n)), tf32)
+                                Dagger.@spawn mp_gemm!('N', trans, mzone, In(tile(m, k)), In(tile(n, k)), zone, InOut(tile(m, n)),
+                                                  _mp_higher(stored(m, k), stored(n, k)) === TF32)
                             end
                         end
                     end

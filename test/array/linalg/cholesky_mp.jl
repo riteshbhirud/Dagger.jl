@@ -78,6 +78,20 @@ end
     @test all(==(Float64), Dagger.precision_map(fill(1e-30, 4, 4), 1.0, 1e-4)[i, i] for i in 1:4)
 
     @test_throws DimensionMismatch Dagger.precision_map(rand(3, 2), 1.0, 1e-8)
+
+    # TF32 has Float16's epsilon (2^-10) and Float32's range: it ranks above
+    # Float16, so it is chosen only where Float16's range check fails
+    lat = (Float64, Float32, Dagger.TF32, Float16)
+    @test Dagger._mp_eps(Dagger.TF32) == Dagger._mp_eps(Float16) == 2.0^-10
+    @test Dagger._mp_higher(Dagger.TF32, Float16) === Dagger.TF32
+    @test Dagger._mp_higher(Float32, Dagger.TF32) === Float32
+    @test Dagger.precision_map(tn, 1.0, 1e-8; lattice=lat) == P
+    @test Dagger.precision_map(big, 1e20, 1e-8; lattice=lat)[2, 1] === Dagger.TF32
+    @test Dagger.precision_map(big, 1e20, 1e-8; lattice=(Float64, Float32, Dagger.TF32))[2, 1] === Dagger.TF32
+    # TF32 rounding keeps 10 mantissa bits, to nearest even
+    @test Dagger._mp_tf32_round(1f0 + 2f0^-10) == 1f0 + 2f0^-10
+    @test Dagger._mp_tf32_round(1f0 + 2f0^-11) == 1f0
+    @test Dagger._mp_tf32_round(1f0 + 3 * 2f0^-11) == 1f0 + 2f0^-9
 end
 
 @testset "cholesky_mp!" begin
@@ -125,6 +139,20 @@ end
         @test pmap == pmap_mp
         L = host_L(C)
         @test norm(A - L * L') / norm(A) <= RESIDUAL_C * acc
+    end
+
+    @testset "TF32 lattice entry, accuracy $acc" for acc in (1e-4, 1e-6, 1e-8)
+        lat = (Float64, Float32, Dagger.TF32, Float16)
+        C, pmap = Dagger.cholesky_mp!(copy(DA); accuracy=acc, lattice=lat)
+        L = host_L(C)
+        @test norm(A - L * L') / norm(A) <= RESIDUAL_C * acc
+        Cs, ps = Dagger.cholesky_mp_static!(copy(DA); accuracy=acc, lattice=lat)
+        @test ps == pmap
+        Ls = host_L(Cs)
+        @test norm(A - Ls * Ls') / norm(A) <= RESIDUAL_C * acc
+        Cr, pr, sr = Dagger.cholesky_mp!(copy(DA); accuracy=acc, lattice=lat, recheck_on_factor=true)
+        Lr = host_L(Cr)
+        @test norm(A - Lr * Lr') / norm(A) <= RESIDUAL_C * acc
     end
 
     @testset "syrk updates only the lower triangle" begin
