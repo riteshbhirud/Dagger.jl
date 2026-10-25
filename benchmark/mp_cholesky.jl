@@ -11,6 +11,14 @@
 #   DAGGER_MP_ACCS     comma-separated accuracy (default 1e-4,1e-6,1e-8)
 #   DAGGER_MP_VARIANTS comma-separated subset of f64,f32,mp,mp_recheck,static
 #   DAGGER_MP_REPS     timed repetitions (default 3; one extra untimed warmup)
+#   DAGGER_MP_RESIDUAL 1 (default) computes ||A - LL'||_F/||A||_F per row,
+#                      outside the timing; 0 skips it (and the device copy of A)
+#   DAGGER_MP_RESIDUAL_MAX_N  skip the residual above this n (default: no limit)
+#   DAGGER_MP_LATTICE  comma-separated precisions, from f64,f32,tf32,bf16,f16
+#                      (default: cuda f64,f32,tf32,bf16,f16; rocm and cpu
+#                      f64,f32,f16)
+#   DAGGER_CUDA_TASK_POOL=1  (read by Dagger's CUDA extension) runs kernels on
+#                      long-lived per-device tasks; recorded in the CSV header
 #
 # Variants, all timed from a materialized input to a synchronized result:
 #   f64        plain Float64 `_chol!` (lower)
@@ -33,6 +41,9 @@ const ACCS = envlist("DAGGER_MP_ACCS", "1e-4,1e-6,1e-8", s -> parse(Float64, s))
 const VARIANTS = envlist("DAGGER_MP_VARIANTS", "f64,f32,mp,mp_recheck,static", String)
 const REPS = parse(Int, get(ENV, "DAGGER_MP_REPS", "3"))
 const OUT = get(ARGS, 1, "mp_cholesky_$(DEVICE).csv")
+const RESIDUAL = get(ENV, "DAGGER_MP_RESIDUAL", "1") == "1"
+const RESIDUAL_MAX_N = parse(Int, get(ENV, "DAGGER_MP_RESIDUAL_MAX_N", string(typemax(Int))))
+const LATTICE_SPEC = get(ENV, "DAGGER_MP_LATTICE", "")
 
 NWORKERS > 0 && addprocs(NWORKERS; lazy=false, exeflags=`--project=$(Base.active_project()) -t 2`)
 @everywhere using Dagger, LinearAlgebra
@@ -43,7 +54,7 @@ if DEVICE == "cuda"
     using CUDA, BFloat16s
     const SCOPE = Dagger.scope(worker=1, cuda_gpu=GPU_INDEX)
     # TF32 is a lattice entry (Float32 storage, TF32 tensor-core products)
-    const LATTICE = (Float64, Float32, Dagger.TF32, BFloat16, Float16)
+    const DEFAULT_LATTICE = "f64,f32,tf32,bf16,f16"
     device_sync() = CUDA.synchronize()
     to_device(A) = CuArray(A)
     free_device!(x) = CUDA.unsafe_free!(x)
@@ -53,20 +64,27 @@ if DEVICE == "cuda"
                      runtime=string(CUDA.runtime_version()),
                      backend_pkg="CUDA.jl $(pkgversion(CUDA))")
 elseif DEVICE == "rocm"
-    # Untested: mirrors the CUDA branch for AMDGPU. The ROCm extension also
-    # needs mp_gemm!/mp_syrk!/mp_trsm! methods (rocBLAS gemm_ex) to match.
-    using AMDGPU
+    # Not run on AMD hardware yet. ROCExt has no mixed-precision kernels, so
+    # the generic ones run on ROCArrays: 16-bit products are computed as
+    # Float32 rocBLAS GEMMs (no gemm_ex mapping yet) and trsm goes through
+    # AMDGPU's triangular rdiv!. Correct, but not the tensor-core path.
+    # The external AMD LLVM backend must be loaded before AMDGPU compiles
+    # anything (AGENTS.md lesson 98); mp_env_setup.jl installs it
+    using AMDGPU_LLVM_Backend_jll, AMDGPU
+    occursin("bf16", LATTICE_SPEC) && @eval using BFloat16s
     const SCOPE = Dagger.scope(worker=1, rocm_gpu=GPU_INDEX)
-    const LATTICE = (Float64, Float32, Float16)
+    const DEFAULT_LATTICE = "f64,f32,f16"
     device_sync() = AMDGPU.synchronize()
     to_device(A) = ROCArray(A)
     free_device!(x) = AMDGPU.unsafe_free!(x)
     reclaim!() = GC.gc()
-    device_info() = (; device=string(AMDGPU.device()), driver="", runtime="",
+    device_info() = (; device=replace(string(AMDGPU.device()), ',' => ';'),
+                     driver="", runtime=(try string(AMDGPU.HIP.runtime_version()) catch; "" end),
                      backend_pkg="AMDGPU.jl $(pkgversion(AMDGPU))")
 elseif DEVICE == "cpu"
+    occursin("bf16", LATTICE_SPEC) && @eval using BFloat16s
     const SCOPE = nothing
-    const LATTICE = (Float64, Float32, Float16)
+    const DEFAULT_LATTICE = "f64,f32,f16"
     device_sync() = nothing
     to_device(A) = A
     free_device!(x) = nothing
@@ -77,6 +95,20 @@ else
     error("DAGGER_MP_DEVICE must be cpu, cuda or rocm, got $DEVICE")
 end
 in_scope(f) = SCOPE === nothing ? f() : Dagger.with_options(f; scope=SCOPE)
+
+function parse_lattice(spec)
+    names = Dict("f64" => Float64, "f32" => Float32, "tf32" => Dagger.TF32, "f16" => Float16)
+    out = DataType[]
+    for name in split(lowercase(spec), ','; keepempty=false)
+        name = strip(name)
+        T = name == "bf16" ? Core.BFloat16 : get(names, name, nothing)
+        T === nothing && error("DAGGER_MP_LATTICE: unknown precision $name")
+        push!(out, T)
+    end
+    Float64 in out || pushfirst!(out, Float64)
+    return Tuple(out)
+end
+const LATTICE = parse_lattice(isempty(LATTICE_SPEC) ? DEFAULT_LATTICE : LATTICE_SPEC)
 
 # --- Problem and helpers -----------------------------------------------------
 function kernel_matrix(n; l=0.1, shift=0.1)
@@ -149,8 +181,9 @@ function run_variant(v, D64, D32, acc)
                 C, p = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE)
                 C.factors, p
             elseif v == "mp_recheck"
-                C, p = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE, recheck_on_factor=true)
-                C.factors, p
+                # The types actually used after the recheck, not the plan
+                C, _, s = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE, recheck_on_factor=true)
+                C.factors, s.runtime_map
             elseif v == "static"
                 C, p = Dagger.cholesky_mp_static!(D; accuracy=acc, lattice=LATTICE)
                 C.factors, p
@@ -179,7 +212,7 @@ function main()
         "# driver=$(info.driver) runtime=$(info.runtime) $(info.backend_pkg)",
         "# julia=$(VERSION) dagger=$(pkgversion(Dagger)) dagger_commit=$(dagger_commit())",
         "# julia_threads=$(Threads.nthreads()) workers=$(nworkers() == 1 && nprocs() == 1 ? 0 : nworkers()) blas_threads_per_proc=1 reps=$REPS (median; warmup excluded)",
-        "# lattice=$(lat_names())",
+        "# lattice=$(lat_names()) DAGGER_CUDA_TASK_POOL=$(get(ENV, "DAGGER_CUDA_TASK_POOL", "0")) residual=$(RESIDUAL ? "on" : "off")",
         "n,tile,accuracy,variant,median_s,min_s,max_s,residual,residual_over_accuracy,speedup_vs_f64,hist_lower,status",
     ]
     open(OUT, "w") do io
@@ -190,7 +223,8 @@ function main()
 
     for n in NS
         A = kernel_matrix(n)
-        Ad = to_device(A)
+        want_residual = RESIDUAL && n <= RESIDUAL_MAX_N
+        Ad = want_residual ? to_device(A) : nothing
         for bs in TILES
             n % bs == 0 || continue
             D64 = place(A, Float64, bs)
@@ -220,13 +254,14 @@ function main()
                     if isempty(times)
                         row = "$n,$bs,$acc,$v,,,,,,,,$status"
                     else
-                        r = residual(Ad, host_L(F))
+                        r = want_residual ? residual(Ad, host_L(F)) : NaN
                         med = median(times)
                         h = pmap === nothing ? "" : hist_str(lower_hist(pmap))
                         tag = v in ("f64", "f32") ? "ACC" : string(acc)
-                        row = @sprintf("%d,%d,%s,%s,%.6f,%.6f,%.6f,%.3e,%s,SPEEDUP,%s,%s",
-                                       n, bs, tag, v, med, minimum(times), maximum(times), r,
-                                       v in ("f64", "f32") ? "" : @sprintf("%.3e", r / acc), h, status)
+                        rs = isnan(r) ? "" : @sprintf("%.3e", r)
+                        ra = isnan(r) || v in ("f64", "f32") ? "" : @sprintf("%.3e", r / acc)
+                        row = @sprintf("%d,%d,%s,%s,%.6f,%.6f,%.6f,%s,%s,SPEEDUP,%s,%s",
+                                       n, bs, tag, v, med, minimum(times), maximum(times), rs, ra, h, status)
                         v in ("f64", "f32") && (base[v] = row; row = replace(row, "ACC" => string(acc)))
                     end
                     F = nothing; reclaim!()
@@ -245,7 +280,7 @@ function main()
             end
             D64 = D32 = nothing; reclaim!()
         end
-        free_device!(Ad); reclaim!()
+        Ad === nothing || free_device!(Ad); reclaim!()
     end
     write_markdown(OUT)
 end
