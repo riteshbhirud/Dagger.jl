@@ -1173,8 +1173,8 @@ function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
                          beta, C::AMDGPU.ROCMatrix{TC}, tf32::Bool=false) where {TA,TB,TC}
     Th = Dagger._mp_higher(TA, TB)
     if Th <: _MP_16BIT
-        Ah = TA === Th ? A : Th.(A)
-        Bh = TB === Th ? B : Th.(B)
+        Ah = Dagger._mp_convert(Th, A)
+        Bh = Dagger._mp_convert(Th, B)
         P = AMDGPU.ROCMatrix{Float32}(undef, size(A, transA == 'N' ? 1 : 2),
                                       size(B, transB == 'N' ? 2 : 1))
         _mp_gemm_ex!(transA, transB, Ah, Bh, P)

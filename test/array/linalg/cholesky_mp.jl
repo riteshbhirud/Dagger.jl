@@ -222,6 +222,22 @@ end
         end
     end
 
+    @testset "precision-copy cache" begin
+        # The cache changes how many cast-up conversions run, not their values
+        for cbt in (false, true)
+            c0 = Dagger.MP_CONVERSIONS[]
+            C0, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, cast_before_transfer=cbt, shadow_cache=false)
+            n_off = Dagger.MP_CONVERSIONS[] - c0
+            c1 = Dagger.MP_CONVERSIONS[]
+            C1, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, cast_before_transfer=cbt, shadow_cache=true)
+            n_on = Dagger.MP_CONVERSIONS[] - c1
+            # Counters are per process; with workers, conversions are spread out
+            length(procs()) == 1 && @test n_on <= n_off
+            @test host_L(C1) == host_L(C0)
+            @test isempty(Dagger._MP_CONV_CACHE)   # cleared when the call returns
+        end
+    end
+
     @testset "non-SPD input surfaces as PosDefException" begin
         B = copy(A)
         B[200, 200] = -1e6

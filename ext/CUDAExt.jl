@@ -1258,8 +1258,8 @@ function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
                          beta, C::CUDA.StridedCuMatrix{TC}, tf32::Bool=false) where {TA,TB,TC}
     # Cast-up: compute in the higher precision of the two inputs
     Th = Dagger._mp_higher(TA, TB)
-    Ah = TA === Th ? A : Th.(A)
-    Bh = TB === Th ? B : Th.(B)
+    Ah = Dagger._mp_convert(Th, A)
+    Bh = Dagger._mp_convert(Th, B)
     if Th === Float64
         if TC === Float64
             CUBLAS.gemm!(transA, transB, Float64(alpha), Ah, Bh, Float64(beta), C)

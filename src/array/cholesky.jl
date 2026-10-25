@@ -259,11 +259,64 @@ end
 # defined for Float16 and BFloat16, and for the `TF32` marker.
 _mp_higher(::Type{A}, ::Type{B}) where {A,B} = _mp_key(A) <= _mp_key(B) ? A : B
 
+# --- Precision-copy cache (DAGGER_MP_SHADOW_CACHE=1) -----------------------
+#
+# Each demoted tile is converted once, by its demote task, and Datadeps keeps
+# one replica of that shadow per memory space. What repeats is the cast-up
+# inside the kernels: every gemm whose inputs differ converts the lower one up
+# again. With the cache, `mp_gemm_cached!` keeps converted copies keyed by
+# (input array, target type), by identity, so every later consumer on the
+# same memory space reuses the copy. The keys are replicas of shadows or of
+# final Float64 tiles, none written again during the factorization, so a
+# cached copy cannot go stale. `cholesky_mp!` clears the cache on every
+# process when it returns; the static layout, whose tiles are rewritten, never
+# uses it.
+const MP_CONVERSIONS = Threads.Atomic{Int}(0)  # element-type conversions done in mp kernels
+const MP_CACHE_HITS = Threads.Atomic{Int}(0)   # conversions avoided by the cache
+_mp_count_conversion!() = (Threads.atomic_add!(MP_CONVERSIONS, 1); nothing)
+function _mp_convert(::Type{T}, X) where T
+    eltype(X) === T && return X
+    _mp_count_conversion!()
+    return T.(X)
+end
+const _MP_CONV_CACHE = IdDict{Any,Dict{DataType,Any}}()
+const _MP_CONV_LOCK = ReentrantLock()
+function _mp_cached_convert(::Type{T}, X) where T
+    eltype(X) === T && return X
+    hit = @lock _MP_CONV_LOCK begin
+        d = get(_MP_CONV_CACHE, X, nothing)
+        d === nothing ? nothing : get(d, T, nothing)
+    end
+    if hit !== nothing
+        Threads.atomic_add!(MP_CACHE_HITS, 1)
+        return hit
+    end
+    Y = _mp_convert(T, X)
+    @lock _MP_CONV_LOCK get!(Dict{DataType,Any}, _MP_CONV_CACHE, X)[T] = Y
+    return Y
+end
+_mp_cache_clear!() = (@lock _MP_CONV_LOCK empty!(_MP_CONV_CACHE); nothing)
+function _mp_cache_clear_everywhere!()
+    _mp_cache_clear!()
+    for p in procs()
+        # No remotecall to self (AGENTS.md lesson 27)
+        p == myid() || remotecall_wait(_mp_cache_clear!, p)
+    end
+end
+shadow_cache_default() = get(ENV, "DAGGER_MP_SHADOW_CACHE", "0") == "1"
+
+# `mp_gemm!` with the cast-up conversion taken from the cache
+function mp_gemm_cached!(transA::Char, transB::Char, alpha, A, B, beta, C, tf32::Bool=false)
+    Th = _mp_higher(eltype(A), eltype(B))
+    return mp_gemm!(transA, transB, alpha, _mp_cached_convert(Th, A), _mp_cached_convert(Th, B),
+                    beta, C, tf32)
+end
+
 # `C = beta*C + alpha*op(A)*op(B)`, computed in the higher precision of `A`
 # and `B` (cast-up) and accumulated into `C`, whose own type may be lower.
 function mp_gemm!(transA::Char, transB::Char, alpha, A, B, beta, C, tf32::Bool=false)
     Tc = _mp_compute_type(_mp_higher(eltype(A), eltype(B)))
-    P = _mp_op(transA, _mp_tf32(_mp_as(Tc, A), tf32)) * _mp_op(transB, _mp_tf32(_mp_as(Tc, B), tf32))
+    P = _mp_op(transA, _mp_tf32(_mp_convert(Tc, A), tf32)) * _mp_op(transB, _mp_tf32(_mp_convert(Tc, B), tf32))
     C .= beta .* C .+ alpha .* P
     return C
 end
@@ -357,6 +410,13 @@ tiles are cast before they move between memory spaces:
 This is a v2 prototype: it changes what moves and, through (2), which values
 the cast-up `gemm`s read.
 
+With `shadow_cache=true` (default from `DAGGER_MP_SHADOW_CACHE=1`), the
+cast-up conversion of a gemm input is cached by (input array, target type).
+Every later consumer on the same memory space then reuses the converted copy
+instead of converting again. `Dagger.MP_CONVERSIONS` and
+`Dagger.MP_CACHE_HITS` count conversions performed and avoided on each
+process.
+
 The third return value is `(; promotions, runtime_map)`. `promotions` counts
 tiles whose runtime type differs from `pmap`, and `runtime_map` has the types
 actually used (equal to `pmap` without the recheck).
@@ -364,8 +424,24 @@ actually used (equal to `pmap` without the recheck).
 function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                       lattice=(Float64, Float32, Float16),
                       recheck_on_factor::Bool=false,
-                      cast_before_transfer::Bool=cast_before_transfer_default())
-    recheck_on_factor && return _cholesky_mp_recheck!(A; accuracy, lattice, cast_before_transfer)
+                      cast_before_transfer::Bool=cast_before_transfer_default(),
+                      shadow_cache::Bool=shadow_cache_default())
+    if recheck_on_factor
+        try
+            return _cholesky_mp_recheck!(A; accuracy, lattice, cast_before_transfer, shadow_cache)
+        finally
+            shadow_cache && _mp_cache_clear_everywhere!()
+        end
+    end
+    shadow_cache && return try
+        _cholesky_mp!(A, accuracy, lattice, cast_before_transfer, true)
+    finally
+        _mp_cache_clear_everywhere!()
+    end
+    return _cholesky_mp!(A, accuracy, lattice, cast_before_transfer, false)
+end
+function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice,
+                       cast_before_transfer::Bool, shadow_cache::Bool)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -412,6 +488,7 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                 end
             end
             src(m, k, other) = use_shadow(m, k, other) ? (shadow[(m, k)], planned(m, k)) : (Ac[m, k], T)
+            gemm_f = shadow_cache ? mp_gemm_cached! : mp_gemm!
 
             Dagger.spawn_datadeps() do
                 for k in range(1, mt)
@@ -440,8 +517,9 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                             if pa === T && pb === T
                                 Dagger.@spawn BLAS.gemm!('N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]))
                             else
-                                Dagger.@spawn mp_gemm!('N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]),
-                                                  pa === TF32 && pb === TF32)
+                                Dagger.@spawn gemm_f(
+                                    'N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]),
+                                    pa === TF32 && pb === TF32)
                             end
                         end
                     end
@@ -497,7 +575,7 @@ end
 # precisions, the lower one is read from its Float64 original.
 function mp_gemm_recheck!(transA, transB, alpha, beta, C,
                           atypes, aorig, asel, a1, a2, a3,
-                          btypes, borig, bsel, b1, b2, b3)
+                          btypes, borig, bsel, b1, b2, b3, cache::Bool=false)
     a, pa = _mp_pick(aorig, asel, atypes, a1, a2, a3)
     b, pb = _mp_pick(borig, bsel, btypes, b1, b2, b3)
     if pa !== pb
@@ -507,13 +585,14 @@ function mp_gemm_recheck!(transA, transB, alpha, beta, C,
             a, pa = aorig, Float64
         end
     end
-    return mp_gemm!(transA, transB, alpha, a, b, beta, C, pa === TF32 && pb === TF32)
+    gemm! = cache ? mp_gemm_cached! : mp_gemm!
+    return gemm!(transA, transB, alpha, a, b, beta, C, pa === TF32 && pb === TF32)
 end
 
 _mp_trace(X) = sum(view(X, LinearAlgebra.diagind(X)))
 
 function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
-                               cast_before_transfer::Bool=false)
+                               cast_before_transfer::Bool=false, shadow_cache::Bool=false)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -596,7 +675,8 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                             if dyn(m, k) && dyn(n, k)
                                 Dagger.@spawn mp_gemm_recheck!('N', trans, mzone, zone, InOut(Ac[m, n]),
                                     types(m, k), In(Ac[m, k]), In(sels[(m, k)]), In(slot(m, k, 1)), In(slot(m, k, 2)), In(slot(m, k, 3)),
-                                    types(n, k), In(Ac[n, k]), In(sels[(n, k)]), In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)))
+                                    types(n, k), In(Ac[n, k]), In(sels[(n, k)]), In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)),
+                                    shadow_cache)
                             else
                                 # A Float64-planned input: the other one is read
                                 # from its original too (cast-up)
