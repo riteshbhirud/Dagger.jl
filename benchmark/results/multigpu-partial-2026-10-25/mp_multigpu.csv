@@ -1,0 +1,12 @@
+# date=2026-10-25T23:53:25.400 host=gpu016 gpus=4 x NVIDIA A100-SXM4-80GB
+# driver=13.3.0 runtime=13.4.0 CUDA.jl=6.4.2 julia=1.12.6 threads=16
+# dagger=0.22.6 dagger_commit=b1103367 DAGGER_CUDA_TASK_POOL=1 place=gpu reps=3 (median; warmup excluded)
+# lattice=Float64/Float32/TF32/BFloat16/Float16; transfers = Datadeps copies from :datadeps_copy logs, by direction and element type
+n,tile,accuracy,variant,median_s,min_s,max_s,speedup_vs_f64,gpu_busy_s,gpu_busy_frac,residual,residual_over_accuracy,hist_lower,gpu_gpu_MiB,gpu_gpu_f64_MiB,gpu_gpu_lowprec_MiB,transfers
+16384,1024,any,f64,0.6653,0.6598,0.7100,1.000,0.1749,0.066,1.311e-15,,,1552.0,1552.0,0.0,gpu_gpu:Float64=194x/1552.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,0.0001,mp,1.4613,1.3898,1.6437,0.455,0.2060,0.035,2.465e-07,2.465e-03,16/42/0/66/12,1932.0,1424.0,508.0,gpu_gpu:BFloat16=100x/200.0MiB gpu_gpu:Float16=22x/44.0MiB gpu_gpu:Float32=66x/264.0MiB gpu_gpu:Float64=178x/1424.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,0.0001,mp_cbt,1.4322,1.3272,1.4370,0.464,0.2063,0.036,3.844e-07,3.844e-03,16/42/0/66/12,2272.0,1776.0,496.0,gpu_gpu:BFloat16=100x/200.0MiB gpu_gpu:Float16=20x/40.0MiB gpu_gpu:Float32=64x/256.0MiB gpu_gpu:Float64=222x/1776.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,0.0001,mp_recheck,1.9708,1.9000,2.0851,0.338,0.2597,0.033,2.458e-07,2.458e-03,16/42/0/66/12,2900.0,1664.0,1236.0,gpu_gpu:BFloat16=94x/188.0MiB gpu_gpu:Float16=116x/232.0MiB gpu_gpu:Float32=204x/816.0MiB gpu_gpu:Float64=208x/1664.0MiB gpu_gpu:Int8=184x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,0.0001,static,1.1914,1.0900,1.6415,0.558,0.2289,0.048,1.735e-06,1.735e-02,16/42/0/66/12,3776.0,2480.0,1296.0,gpu_gpu:BFloat16=262x/524.0MiB gpu_gpu:Float16=42x/84.0MiB gpu_gpu:Float32=172x/688.0MiB gpu_gpu:Float64=310x/2480.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-6,mp,1.2957,1.2469,1.3268,0.513,0.2138,0.041,2.459e-07,2.459e-01,16/54/0/55/11,2272.0,1680.0,592.0,gpu_gpu:BFloat16=94x/188.0MiB gpu_gpu:Float16=22x/44.0MiB gpu_gpu:Float32=90x/360.0MiB gpu_gpu:Float64=210x/1680.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-6,mp_cbt,1.3827,1.2468,1.5119,0.481,0.2129,0.038,2.469e-07,2.469e-01,16/54/0/55/11,2436.0,1872.0,564.0,gpu_gpu:BFloat16=82x/164.0MiB gpu_gpu:Float16=20x/40.0MiB gpu_gpu:Float32=90x/360.0MiB gpu_gpu:Float64=234x/1872.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
