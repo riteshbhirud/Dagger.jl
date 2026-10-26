@@ -9,9 +9,14 @@
 #   - a separate logged run whose `:datadeps_copy` events give the bytes
 #     moved by Datadeps, split by direction (GPU->GPU, host->GPU, ...) and by
 #     element type
-#   - a separate `CUDA.@profile` run for GPU busy time. With several GPUs the
-#     profiler's figure is a sum over devices, so the busy fraction is
-#     reported against NGPU x wall time
+#   - GPU busy time from `CUDA.@profile`. With several GPUs the profiler's
+#     figure is a sum over devices, so the busy fraction is reported against
+#     NGPU x wall time. By default (DAGGER_MP_PROFILE=deferred) this runs in a
+#     final pass after every timing row is written, into <out>_busy.csv: once
+#     CUPTI is active, its buffer callback can race with ordinary CUDA calls on
+#     other threads (seen as an UndefRefError in CUPTI.request_buffer that
+#     killed a 4-GPU run), so it must not precede the timings. `inline`
+#     restores the old per-row run; `off` skips it
 #   - the residual ||A - LL'||_F/||A||_F, computed outside the timing on one
 #     GPU, for n <= DAGGER_MP_RESIDUAL_MAX_N; larger n get one residual per
 #     (tile, variant) at the last accuracy, computed after all timings
@@ -25,6 +30,11 @@
 #   DAGGER_MP_REPS           default 3
 #   DAGGER_MP_RESIDUAL       1 (default) or 0
 #   DAGGER_MP_RESIDUAL_MAX_N default 16384
+#   DAGGER_MP_PROFILE        deferred (default), inline or off
+#   DAGGER_MP_ACCT_REPS      logged runs per row for transfer accounting
+#                            (default 3). Placement varies between runs, so the
+#                            row reports the median-total run's split plus the
+#                            min/max totals
 #   DAGGER_MP_PLACE          gpu (default): tiles start on the GPUs;
 #                            host: tiles start in host memory (exercises the
 #                            host<->GPU accounting on a single GPU)
@@ -40,6 +50,9 @@ const RESIDUAL = get(ENV, "DAGGER_MP_RESIDUAL", "1") == "1"
 const RESIDUAL_MAX_N = parse(Int, get(ENV, "DAGGER_MP_RESIDUAL_MAX_N", "16384"))
 const OUT = get(ARGS, 1, "mp_multigpu.csv")
 const PLACE = get(ENV, "DAGGER_MP_PLACE", "gpu")
+const PROFILE = get(ENV, "DAGGER_MP_PROFILE", "deferred")
+const ACCT_REPS = parse(Int, get(ENV, "DAGGER_MP_ACCT_REPS", "3"))
+const BUSY_OUT = replace(OUT, r"\.csv$" => "") * "_busy.csv"
 const LATTICE = (Float64, Float32, Dagger.TF32, BFloat16, Float16)
 const NGPU = CUDA.ndevices()
 const SCOPE = Dagger.scope(worker=1, cuda_gpus=Colon())
@@ -149,11 +162,12 @@ function main()
     pool = get(ENV, "DAGGER_CUDA_TASK_POOL", "0")
     header = ["# date=$(now()) host=$(gethostname()) gpus=$NGPU x $(CUDA.name(CUDA.device()))",
               "# driver=$(CUDA.driver_version()) runtime=$(CUDA.runtime_version()) CUDA.jl=$(pkgversion(CUDA)) julia=$(VERSION) threads=$(Threads.nthreads())",
-              "# dagger=$(pkgversion(Dagger)) dagger_commit=$(dagger_commit()) DAGGER_CUDA_TASK_POOL=$pool place=$PLACE reps=$REPS (median; warmup excluded)",
+              "# dagger=$(pkgversion(Dagger)) dagger_commit=$(dagger_commit()) DAGGER_CUDA_TASK_POOL=$pool place=$PLACE reps=$REPS (median; warmup excluded) acct_reps=$ACCT_REPS profile=$PROFILE",
               "# lattice=$(join(string.(nameof.(LATTICE)), '/')); transfers = Datadeps copies from :datadeps_copy logs, by direction and element type",
-              "n,tile,accuracy,variant,median_s,min_s,max_s,speedup_vs_f64,gpu_busy_s,gpu_busy_frac,residual,residual_over_accuracy,hist_lower,gpu_gpu_MiB,gpu_gpu_f64_MiB,gpu_gpu_lowprec_MiB,transfers"]
+              "n,tile,accuracy,variant,median_s,min_s,max_s,speedup_vs_f64,gpu_busy_s,gpu_busy_frac,residual,residual_over_accuracy,hist_lower,gpu_gpu_MiB,gpu_gpu_f64_MiB,gpu_gpu_lowprec_MiB,gpu_gpu_MiB_min,gpu_gpu_MiB_max,transfers"]
     open(io -> foreach(l -> println(io, l), header), OUT, "w"); foreach(println, header)
     deferred = Tuple{Int,Int,String,Float64}[]
+    to_profile = Tuple{Int,Int,String,Float64,Float64}[]   # (n, tile, variant, accuracy, median s)
     for n in NS
         A = kernel_matrix(n)
         for bs in TILES
@@ -171,27 +185,40 @@ function main()
                     push!(times, (time_ns() - t0) / 1e9)
                 end
                 med = median(times); v == "f64" && (t64 = med)
-                # Separate logged run for transfer accounting
-                D = fresh(D0)
-                Dagger.enable_logging!(; timeline=true, all_task_deps=false, tasknames=false)
-                run_variant(v, D, acc)
-                acct = transfer_accounting(Dagger.fetch_logs!())
-                Dagger.disable_logging!()
-                # Separate profiled run for GPU busy time
-                D = fresh(D0)
-                busy = gpu_busy_s(CUDA.@profile trace=false run_variant(v, D, acc))
+                # Separate logged runs for transfer accounting; keep the run
+                # with the median total and the spread of totals
+                accts = map(1:ACCT_REPS) do _
+                    D = fresh(D0)
+                    Dagger.enable_logging!(; timeline=true, all_task_deps=false, tasknames=false)
+                    run_variant(v, D, acc)
+                    a = transfer_accounting(Dagger.fetch_logs!())
+                    Dagger.disable_logging!()
+                    a
+                end
+                totals = [gpu_gpu_bytes(a, _ -> true) for a in accts]
+                acct = accts[sortperm(totals)[cld(length(totals), 2)]]
+                busy = NaN
+                if PROFILE == "inline"
+                    D = fresh(D0)
+                    busy = gpu_busy_s(CUDA.@profile trace=false run_variant(v, D, acc))
+                elseif PROFILE == "deferred"
+                    push!(to_profile, (n, bs, v, acc, med))
+                end
                 r = NaN
                 if RESIDUAL && n <= RESIDUAL_MAX_N
                     r = residual(A, F)
                 elseif RESIDUAL && acc == last(ACCS)
                     push!(deferred, (n, bs, v, acc))
                 end
-                row = @sprintf("%d,%d,%s,%s,%.4f,%.4f,%.4f,%.3f,%.4f,%.3f,%s,%s,%s,%.1f,%.1f,%.1f,%s",
+                row = @sprintf("%d,%d,%s,%s,%.4f,%.4f,%.4f,%.3f,%s,%s,%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%.1f,%s",
                                n, bs, v == "f64" ? "any" : string(acc), v, med, minimum(times), maximum(times),
-                               t64 / med, busy, busy / (NGPU * med), isnan(r) ? "" : @sprintf("%.3e", r),
+                               t64 / med, isnan(busy) ? "" : @sprintf("%.4f", busy),
+                               isnan(busy) ? "" : @sprintf("%.3f", busy / (NGPU * med)),
+                               isnan(r) ? "" : @sprintf("%.3e", r),
                                isnan(r) || v == "f64" ? "" : @sprintf("%.3e", r / acc), hist_str(pmap),
                                gpu_gpu_bytes(acct, _ -> true) / 2^20, gpu_gpu_bytes(acct, ==(Float64)) / 2^20,
-                               gpu_gpu_bytes(acct, T -> T !== Float64) / 2^20, fmt_acct(acct))
+                               gpu_gpu_bytes(acct, T -> T !== Float64) / 2^20,
+                               minimum(totals) / 2^20, maximum(totals) / 2^20, fmt_acct(acct))
                 println(row); flush(stdout); open(io -> println(io, row), OUT, "a")
                 F = D = nothing; GC.gc(); foreach(d -> CUDA.device!(CUDA.reclaim, d), CUDA.devices())
             end
@@ -202,6 +229,26 @@ function main()
                 row = @sprintf("# residual n=%d tile=%d variant=%s accuracy=%g: %.3e (%.3e of accuracy)", dn, dbs, v, acc, r, r / acc)
                 println(row); open(io -> println(io, row), OUT, "a")
                 F = nothing; GC.gc()
+            end
+            D0 = nothing; GC.gc()
+        end
+    end
+    isempty(to_profile) || profile_pass(to_profile)
+end
+
+# GPU busy time for every row, after all timings are written (see the header)
+function profile_pass(cfgs)
+    open(io -> println(io, "n,tile,accuracy,variant,gpu_busy_s,gpu_busy_frac"), BUSY_OUT, "w")
+    for n in unique(first.(cfgs))
+        A = kernel_matrix(n)
+        for bs in unique(c[2] for c in cfgs if c[1] == n)
+            D0 = place(A, bs)
+            for (_, _, v, acc, med) in filter(c -> c[1] == n && c[2] == bs, cfgs)
+                busy = gpu_busy_s(CUDA.@profile trace=false run_variant(v, fresh(D0), acc))
+                row = @sprintf("%d,%d,%s,%s,%.4f,%.3f", n, bs, v == "f64" ? "any" : string(acc), v,
+                               busy, busy / (NGPU * med))
+                println("busy: ", row); flush(stdout); open(io -> println(io, row), BUSY_OUT, "a")
+                GC.gc(); foreach(d -> CUDA.device!(CUDA.reclaim, d), CUDA.devices())
             end
             D0 = nothing; GC.gc()
         end

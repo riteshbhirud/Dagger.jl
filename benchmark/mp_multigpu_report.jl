@@ -26,17 +26,35 @@ function gpu_gpu_by_type(s)
 end
 fmt_types(d) = isempty(d) ? "—" : join(("$(k) $(round(v; digits=1))" for (k, v) in sort(collect(d); by=x -> -x[2])), ", ")
 pf(x) = (v = tryparse(Float64, x); v === nothing ? NaN : v)
+hascol(name) = name in hdr
+colmaybe(r, name) = hascol(name) ? col(r, name) : ""
+
+# GPU busy fractions from the deferred profiling pass (<csv>_busy.csv), if any
+busy_csv = replace(csv, r"\.csv$" => "") * "_busy.csv"
+busy = Dict{NTuple{4,String},String}()
+if isfile(busy_csv)
+    for l in readlines(busy_csv)[2:end]
+        f = split(l, ',')
+        length(f) == 6 && (busy[(f[1], f[2], f[3], f[4])] = f[6])
+    end
+end
+function busy_frac(r)
+    v = col(r, "gpu_busy_frac")
+    isempty(v) && (v = get(busy, (col(r, "n"), col(r, "tile"), col(r, "accuracy"), col(r, "variant")), ""))
+    return isempty(v) ? "—" : @sprintf("%.0f%%", 100 * pf(v))
+end
+spread(r) = hascol("gpu_gpu_MiB_min") ? "$(colmaybe(r, "gpu_gpu_MiB_min"))–$(colmaybe(r, "gpu_gpu_MiB_max"))" : "—"
 
 io = IOBuffer()
 foreach(l -> println(io, "<!-- ", lstrip(l, ['#', ' ']), " -->"), meta)
 println(io, "## Wall time, GPU busy, and bytes moved between GPUs\n")
-println(io, "| n | tile | accuracy | variant | median (s) | speedup vs f64 | GPU busy (of NGPU × wall) | GPU→GPU MiB | of which Float64 | lower precision | by element type (MiB) | residual / accuracy |")
-println(io, "|---|---|---|---|---|---|---|---|---|---|---|---|")
+println(io, "| n | tile | accuracy | variant | median (s) | speedup vs f64 | GPU busy (of NGPU × wall) | GPU→GPU MiB | min–max over runs | of which Float64 | lower precision | by element type (MiB) | residual / accuracy |")
+println(io, "|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 for r in rows
     println(io, "| ", join((col(r, "n"), col(r, "tile"), col(r, "accuracy"), col(r, "variant"),
                            col(r, "median_s"), col(r, "speedup_vs_f64"),
-                           @sprintf("%.0f%%", 100 * pf(col(r, "gpu_busy_frac"))),
-                           col(r, "gpu_gpu_MiB"), col(r, "gpu_gpu_f64_MiB"), col(r, "gpu_gpu_lowprec_MiB"),
+                           busy_frac(r),
+                           col(r, "gpu_gpu_MiB"), spread(r), col(r, "gpu_gpu_f64_MiB"), col(r, "gpu_gpu_lowprec_MiB"),
                            fmt_types(gpu_gpu_by_type(col(r, "transfers"))),
                            isempty(col(r, "residual_over_accuracy")) ? "—" : col(r, "residual_over_accuracy")), " | "), " |")
 end
