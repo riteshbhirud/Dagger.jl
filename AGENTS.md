@@ -1416,3 +1416,12 @@ lesson.
    original/skip/original/skip control did not repeat its first timing gain
    (flat ratios 0.842 then 1.039). A plausible profile frame is a candidate
    cost, not proof of the dominant latency cause or a validated optimization.
+
+120. **`CUDA.@profile` must run after every timing, not between them.** Once
+   CUPTI is active, its `request_buffer` callback can race with ordinary CUDA
+   calls on other Julia threads. A 4-GPU benchmark that profiled each row
+   right after timing it died after 7 rows with an `UndefRefError` inside
+   `CUPTI.request_buffer`, losing the job's remaining rows. Write all timing
+   and accounting rows first, then profile in a final pass into a separate
+   file (`benchmark/mp_multigpu.jl`, `DAGGER_MP_PROFILE=deferred`). A crash
+   there then costs only the busy-time column.
