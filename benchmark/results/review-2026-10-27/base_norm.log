@@ -1,0 +1,136 @@
+  Activating new project at `/scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/envs/review_base`
+    Updating registry at `~/.julia/registries/General.toml`
+   Resolving package versions...
+   Installed Atomix ───── v1.7.0
+   Installed Accessors ── v0.1.46
+   Installed Missings ─── v1.2.1
+   Installed FillArrays ─ v1.18.2
+   Installed Roots ────── v3.0.13
+   Installed LLVM ─────── v10.4.2
+    Updating `/scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/envs/review_base/Project.toml`
+  [d58978e5] + Dagger v0.22.6 `/scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-base-eff8dd5c`
+  [a526e669] + TimespanLogging v0.2.0 `/scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-base-eff8dd5c/lib/TimespanLogging`
+    Updating `/scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/envs/review_base/Manifest.toml`
+  [1520ce14] + AbstractTrees v0.4.5
+  [7d9f7c33] + Accessors v0.1.46
+  [79e6a3ab] + Adapt v4.7.4
+  [66dad0bd] + AliasTables v1.1.3
+  [ec485272] + ArnoldiMethod v0.4.0
+  [a9b6321e] + Atomix v1.7.0
+  [fa961155] + CEnum v1.0.0
+  [38540f10] + CommonSolve v0.2.14
+  [a33af91c] + CompositionsBase v0.1.2
+  [187b0558] + ConstructionBase v1.6.0
+  [d58978e5] + Dagger v0.22.6 `/scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-base-eff8dd5c`
+  [9a962f9c] + DataAPI v1.16.0
+  [864edb3b] + DataStructures v0.19.6
+  [fab6aee4] + DistributedNext v1.3.2
+  [31c24e10] + Distributions v0.25.132
+  [ffbed154] + DocStringExtensions v0.10.2
+  [1a297f60] + FillArrays v1.18.2
+  [46192b85] + GPUArraysCore v0.2.1
+  [a0844989] + Gamma v1.2.0
+  [86223c79] + Graphs v1.15.0
+  [076d061b] + HashArrayMappedTries v0.2.0
+  [34004b35] + HypergeometricFunctions v0.3.31
+  [d25df0c9] + Inflate v0.1.5
+  [3587e190] + InverseFunctions v0.1.18
+  [92d709cd] + IrrationalConstants v0.2.7
+  [692b3bcd] + JLLWrappers v1.8.0
+⌅ [63c18a36] + KernelAbstractions v0.9.45
+  [929cbde3] + LLVM v10.4.2
+  [2ab3a3ac] + LogExpFunctions v1.0.3
+  [1914dd2f] + MacroTools v0.5.16
+  [f9f48841] + MemPool v0.4.18
+  [e1d29d7a] + Missings v1.2.1
+  [d37ed344] + NextLA v0.2.3
+  [a15396b6] + OnlineStats v1.7.4
+  [925886fa] + OnlineStatsBase v1.7.3
+  [bac558e1] + OrderedCollections v2.0.3
+  [90014a1f] + PDMats v0.11.41
+  [aea7be01] + PrecompileTools v1.3.4
+  [21216c6a] + Preferences v1.6.1
+  [43287f4e] + PtrArrays v1.4.0
+  [1fd47b50] + QuadGK v2.11.3
+  [3cdcf5f2] + RecipesBase v1.4.0
+  [189a3867] + Reexport v1.2.2
+  [ae029012] + Requires v1.3.1
+  [79098fc4] + Rmath v0.9.0
+  [f2b01f46] + Roots v3.0.13
+  [7e506255] + ScopedValues v1.6.2
+  [699a6c99] + SimpleTraits v0.9.6
+  [a2af1166] + SortingAlgorithms v1.2.3
+  [276daf66] + SpecialFunctions v2.9.1
+  [90137ffa] + StaticArrays v1.9.24
+  [1e83bf80] + StaticArraysCore v1.4.4
+  [10745b16] + Statistics v1.11.5
+  [82ae8749] + StatsAPI v1.8.0
+  [2913bbd2] + StatsBase v0.34.13
+  [4c63d2b9] + StatsFuns v2.2.1
+  [ed4db957] + TaskLocalValues v0.1.3
+  [a526e669] + TimespanLogging v0.2.0 `/scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-base-eff8dd5c/lib/TimespanLogging`
+  [013be700] + UnsafeAtomics v0.4.0
+  [dad2f222] + LLVMExtra_jll v0.0.56+0
+  [efe28fd5] + OpenSpecFun_jll v0.5.6+0
+  [f50d1b31] + Rmath_jll v0.5.2+0
+  [56f22d72] + Artifacts v1.11.0
+  [2a0f44e3] + Base64 v1.11.0
+  [ade2ca70] + Dates v1.11.0
+  [8ba89e20] + Distributed v1.11.0
+  [b77e0a4c] + InteractiveUtils v1.11.0
+  [ac6e5ff7] + JuliaSyntaxHighlighting v1.12.0
+  [8f399da3] + Libdl v1.11.0
+  [37e2e46d] + LinearAlgebra v1.12.0
+  [56ddb016] + Logging v1.11.0
+  [d6f4376e] + Markdown v1.11.0
+  [a63ad114] + Mmap v1.11.0
+  [de0858da] + Printf v1.11.0
+  [9abbd945] + Profile v1.11.0
+  [9a3f8284] + Random v1.11.0
+  [ea8e919c] + SHA v0.7.0
+  [9e88b42a] + Serialization v1.11.0
+  [6462fe0b] + Sockets v1.11.0
+  [2f01184e] + SparseArrays v1.12.0
+  [f489334b] + StyledStrings v1.11.0
+  [4607b0f0] + SuiteSparse
+  [fa267f1f] + TOML v1.0.3
+  [cf7118a7] + UUIDs v1.11.0
+  [4ec0a83e] + Unicode v1.11.0
+  [e66e0078] + CompilerSupportLibraries_jll v1.3.0+1
+  [4536629a] + OpenBLAS_jll v0.3.29+0
+  [05823500] + OpenLibm_jll v0.8.7+0
+  [bea87d4a] + SuiteSparse_jll v7.8.3+2
+  [8e850b90] + libblastrampoline_jll v5.15.0+0
+        Info Packages marked with ⌅ have new versions available but compatibility constraints restrict them from upgrading. To see why use `status --outdated -m`
+Precompiling packages...
+   2912.7 ms  ✓ FillArrays
+   2617.4 ms  ✓ Missings
+   1422.0 ms  ✓ LLVMExtra_jll
+    786.4 ms  ✓ FillArrays → FillArraysStatisticsExt
+   1141.6 ms  ✓ FillArrays → FillArraysStaticArraysExt
+   1106.6 ms  ✓ FillArrays → FillArraysPDMatsExt
+   1306.8 ms  ✓ FillArrays → FillArraysSparseArraysExt
+   2969.0 ms  ✓ TimespanLogging
+   4087.2 ms  ✓ Accessors
+   1059.5 ms  ✓ Accessors → LinearAlgebraExt
+   1239.8 ms  ✓ Accessors → StaticArraysExt
+   4573.0 ms  ✓ StatsBase
+   1274.4 ms  ✓ PDMats → StatsBaseExt
+   1749.5 ms  ✓ OnlineStatsBase
+   5096.3 ms  ✓ Roots
+   8483.5 ms  ✓ Distributions
+   5853.0 ms  ✓ OnlineStats
+  24471.5 ms  ✓ LLVM
+   3976.2 ms  ✓ UnsafeAtomics
+   1289.9 ms  ✓ Atomix
+   5973.9 ms  ✓ KernelAbstractions
+   1713.2 ms  ✓ KernelAbstractions → LinearAlgebraExt
+   2142.7 ms  ✓ KernelAbstractions → SparseArraysExt
+   3977.5 ms  ✓ NextLA
+    Dagger Being precompiled by another process (pid: 2106190, pidfile: /home/rbhirud_umass_edu/.julia/compiled/v1.12/Dagger/0a2f8_HwTjA.ji.pidfile)
+  85035.7 ms  ✓ Dagger
+   5719.1 ms  ✓ Dagger → DistributionsExt
+   6376.5 ms  ✓ Dagger → SparseArraysExt
+  27 dependencies successfully precompiled in 138 seconds. 76 already precompiled.
+BASE norm(view): 36.78881159552192 vs 36.78881159552192
+exit=0

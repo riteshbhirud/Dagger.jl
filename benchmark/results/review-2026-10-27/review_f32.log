@@ -1,0 +1,9 @@
+# output of review_f32.jl (julia -t 16, CPU, zhoulin-cpu005, 2026-10-27), copied from the session
+n=8192 tile=1024 F64+F32   acc=1e-8: residual/acc 0.227  (Float32=18)
+n=8192 tile=1024 F64+BF16  acc=1e-8: residual/acc 2.36e-08  (BFloat16=10)
+n=8192 tile=1024 F64+F16   acc=1e-8: residual/acc 6.1e-06  (Float16=10)
+n=8192 tile=1024 full      acc=1e-8: residual/acc 0.227  (Float32=8 TF32=0 BFloat16=10 Float16=0)
+n=16384 tile=2048 F64+F32   acc=1e-8: residual/acc 0.315  (Float32=19)
+n=16384 tile=2048 F64+BF16  acc=1e-8: residual/acc 2.31e-08  (BFloat16=10)
+n=16384 tile=2048 F64+F16   acc=1e-8: residual/acc 8.27e-06  (Float16=10)
+n=16384 tile=2048 full      acc=1e-8: residual/acc 0.315  (Float32=9 TF32=0 BFloat16=10 Float16=0)

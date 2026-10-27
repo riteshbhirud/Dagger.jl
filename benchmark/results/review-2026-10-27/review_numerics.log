@@ -1,0 +1,64 @@
+Precompiling packages...
+   3599.0 ms  ✓ BFloat16s
+  1 dependency successfully precompiled in 4 seconds. 2 already precompiled.
+Precompiling packages...
+   1016.4 ms  ✓ LLVM → BFloat16sExt
+  1 dependency successfully precompiled in 1 seconds. 11 already precompiled.
+FINDING 2: products by the precision they run in (Job A maps)
+n=16384 tile=1024 full    acc=1e-04 | products 680: all-f64 0, f64-partner 0, same-low 380, mixed-low-run-in-F64 300 (44% of products with two demoted inputs) | demoted tiles 120, never used at low precision 0
+n=16384 tile=1024 full    acc=1e-06 | products 680: all-f64 0, f64-partner 0, same-low 361, mixed-low-run-in-F64 319 (47% of products with two demoted inputs) | demoted tiles 120, never used at low precision 0
+n=16384 tile=1024 full    acc=1e-08 | products 680: all-f64 82, f64-partner 234, same-low 229, mixed-low-run-in-F64 135 (37% of products with two demoted inputs) | demoted tiles 78, never used at low precision 0
+n=16384 tile=1024 f64+f16 acc=1e-04 | products 680: all-f64 82, f64-partner 234, same-low 364, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 78, never used at low precision 0
+n=16384 tile=1024 f64+f16 acc=1e-06 | products 680: all-f64 130, f64-partner 264, same-low 286, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 66, never used at low precision 0
+n=16384 tile=1024 f64+f16 acc=1e-08 | products 680: all-f64 245, f64-partner 270, same-low 165, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 45, never used at low precision 0
+n=16384 tile=2048 full    acc=1e-04 | products 84: all-f64 0, f64-partner 0, same-low 48, mixed-low-run-in-F64 36 (43% of products with two demoted inputs) | demoted tiles 28, never used at low precision 0
+n=16384 tile=2048 full    acc=1e-06 | products 84: all-f64 0, f64-partner 0, same-low 44, mixed-low-run-in-F64 40 (48% of products with two demoted inputs) | demoted tiles 28, never used at low precision 0
+n=16384 tile=2048 full    acc=1e-08 | products 84: all-f64 11, f64-partner 24, same-low 32, mixed-low-run-in-F64 17 (35% of products with two demoted inputs) | demoted tiles 19, never used at low precision 0
+n=16384 tile=2048 f64+f16 acc=1e-04 | products 84: all-f64 7, f64-partner 21, same-low 56, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 21, never used at low precision 0
+n=16384 tile=2048 f64+f16 acc=1e-06 | products 84: all-f64 19, f64-partner 30, same-low 35, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 15, never used at low precision 0
+n=16384 tile=2048 f64+f16 acc=1e-08 | products 84: all-f64 34, f64-partner 30, same-low 20, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 10, never used at low precision 0
+n=16384 tile=4096 full    acc=1e-04 | products 10: all-f64 0, f64-partner 0, same-low 7, mixed-low-run-in-F64 3 (30% of products with two demoted inputs) | demoted tiles 6, never used at low precision 0
+n=16384 tile=4096 full    acc=1e-06 | products 10: all-f64 0, f64-partner 0, same-low 6, mixed-low-run-in-F64 4 (40% of products with two demoted inputs) | demoted tiles 6, never used at low precision 0
+n=16384 tile=4096 full    acc=1e-08 | products 10: all-f64 3, f64-partner 3, same-low 3, mixed-low-run-in-F64 1 (25% of products with two demoted inputs) | demoted tiles 3, never used at low precision 0
+n=16384 tile=4096 f64+f16 acc=1e-04 | products 10: all-f64 3, f64-partner 3, same-low 4, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 3, never used at low precision 0
+n=16384 tile=4096 f64+f16 acc=1e-06 | products 10: all-f64 3, f64-partner 3, same-low 4, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 3, never used at low precision 0
+n=16384 tile=4096 f64+f16 acc=1e-08 | products 10: all-f64 7, f64-partner 2, same-low 1, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 1, never used at low precision 0
+n=32768 tile=1024 full    acc=1e-04 | products 5456: all-f64 0, f64-partner 0, same-low 3150, mixed-low-run-in-F64 2306 (42% of products with two demoted inputs) | demoted tiles 496, never used at low precision 0
+n=32768 tile=1024 full    acc=1e-06 | products 5456: all-f64 0, f64-partner 0, same-low 2948, mixed-low-run-in-F64 2508 (46% of products with two demoted inputs) | demoted tiles 496, never used at low precision 0
+n=32768 tile=1024 full    acc=1e-08 | products 5456: all-f64 581, f64-partner 1950, same-low 1685, mixed-low-run-in-F64 1240 (42% of products with two demoted inputs) | demoted tiles 325, never used at low precision 0
+n=32768 tile=1024 f64+f16 acc=1e-04 | products 5456: all-f64 497, f64-partner 1860, same-low 3099, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 339, never used at low precision 0
+n=32768 tile=1024 f64+f16 acc=1e-06 | products 5456: all-f64 1155, f64-partner 2277, same-low 2024, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 253, never used at low precision 0
+n=32768 tile=1024 f64+f16 acc=1e-08 | products 5456: all-f64 1606, f64-partner 2310, same-low 1540, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 210, never used at low precision 0
+n=32768 tile=2048 full    acc=1e-04 | products 680: all-f64 0, f64-partner 0, same-low 380, mixed-low-run-in-F64 300 (44% of products with two demoted inputs) | demoted tiles 120, never used at low precision 0
+n=32768 tile=2048 full    acc=1e-06 | products 680: all-f64 0, f64-partner 0, same-low 361, mixed-low-run-in-F64 319 (47% of products with two demoted inputs) | demoted tiles 120, never used at low precision 0
+n=32768 tile=2048 full    acc=1e-08 | products 680: all-f64 82, f64-partner 234, same-low 229, mixed-low-run-in-F64 135 (37% of products with two demoted inputs) | demoted tiles 78, never used at low precision 0
+n=32768 tile=2048 f64+f16 acc=1e-04 | products 680: all-f64 82, f64-partner 234, same-low 364, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 78, never used at low precision 0
+n=32768 tile=2048 f64+f16 acc=1e-06 | products 680: all-f64 130, f64-partner 264, same-low 286, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 66, never used at low precision 0
+n=32768 tile=2048 f64+f16 acc=1e-08 | products 680: all-f64 245, f64-partner 270, same-low 165, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 45, never used at low precision 0
+n=32768 tile=4096 full    acc=1e-04 | products 84: all-f64 0, f64-partner 0, same-low 48, mixed-low-run-in-F64 36 (43% of products with two demoted inputs) | demoted tiles 28, never used at low precision 0
+n=32768 tile=4096 full    acc=1e-06 | products 84: all-f64 0, f64-partner 0, same-low 44, mixed-low-run-in-F64 40 (48% of products with two demoted inputs) | demoted tiles 28, never used at low precision 0
+n=32768 tile=4096 full    acc=1e-08 | products 84: all-f64 9, f64-partner 24, same-low 34, mixed-low-run-in-F64 17 (33% of products with two demoted inputs) | demoted tiles 20, never used at low precision 0
+n=32768 tile=4096 f64+f16 acc=1e-04 | products 84: all-f64 7, f64-partner 21, same-low 56, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 21, never used at low precision 0
+n=32768 tile=4096 f64+f16 acc=1e-06 | products 84: all-f64 19, f64-partner 30, same-low 35, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 15, never used at low precision 0
+n=32768 tile=4096 f64+f16 acc=1e-08 | products 84: all-f64 34, f64-partner 30, same-low 20, mixed-low-run-in-F64 0 (0% of products with two demoted inputs) | demoted tiles 10, never used at low precision 0
+
+FINDING 6: first-order bound from the L-tile storage error, n=32768
+||A||_F = 1.1358e+04, tr(A) = 3.6045e+04, ||L||_F = sqrt(tr A) = 1.8985e+02, tr(A)/||A||_F = 3.17
+tile=1024 full    acc=1e-04: demoted 496, max ||L_mk||/||A_mk|| 1.29, bound/acc 2.36, tiles kept by the corrected rule 401
+tile=1024 full    acc=1e-06: demoted 496, max ||L_mk||/||A_mk|| 1.29, bound/acc 3.11, tiles kept by the corrected rule 430
+tile=1024 full    acc=1e-08: demoted 325, max ||L_mk||/||A_mk|| 1.29, bound/acc 262, tiles kept by the corrected rule 219
+tile=1024 f64+f16 acc=1e-04: demoted 339, max ||L_mk||/||A_mk|| 1.29, bound/acc 1.51, tiles kept by the corrected rule 276
+tile=1024 f64+f16 acc=1e-06: demoted 253, max ||L_mk||/||A_mk|| 1.29, bound/acc 5.44, tiles kept by the corrected rule 210
+tile=1024 f64+f16 acc=1e-08: demoted 210, max ||L_mk||/||A_mk|| 1.29, bound/acc 383, tiles kept by the corrected rule 171
+tile=2048 full    acc=1e-04: demoted 120, max ||L_mk||/||A_mk|| 1.25, bound/acc 0.626, tiles kept by the corrected rule 97
+tile=2048 full    acc=1e-06: demoted 120, max ||L_mk||/||A_mk|| 1.25, bound/acc 5.21, tiles kept by the corrected rule 99
+tile=2048 full    acc=1e-08: demoted  78, max ||L_mk||/||A_mk|| 1.25, bound/acc 1.5, tiles kept by the corrected rule 57
+tile=2048 f64+f16 acc=1e-04: demoted  78, max ||L_mk||/||A_mk|| 1.25, bound/acc 0.546, tiles kept by the corrected rule 66
+tile=2048 f64+f16 acc=1e-06: demoted  66, max ||L_mk||/||A_mk|| 1.25, bound/acc 6.66, tiles kept by the corrected rule 50
+tile=2048 f64+f16 acc=1e-08: demoted  45, max ||L_mk||/||A_mk|| 1.25, bound/acc 206, tiles kept by the corrected rule 36
+tile=4096 full    acc=1e-04: demoted  28, max ||L_mk||/||A_mk|| 1.16, bound/acc 2.21, tiles kept by the corrected rule 17
+tile=4096 full    acc=1e-06: demoted  28, max ||L_mk||/||A_mk|| 1.16, bound/acc 5.31, tiles kept by the corrected rule 23
+tile=4096 full    acc=1e-08: demoted  20, max ||L_mk||/||A_mk|| 1.16, bound/acc 2.58, tiles kept by the corrected rule 11
+tile=4096 f64+f16 acc=1e-04: demoted  21, max ||L_mk||/||A_mk|| 1.16, bound/acc 2.2, tiles kept by the corrected rule 15
+tile=4096 f64+f16 acc=1e-06: demoted  15, max ||L_mk||/||A_mk|| 1.16, bound/acc 5.48, tiles kept by the corrected rule 10
+tile=4096 f64+f16 acc=1e-08: demoted  10, max ||L_mk||/||A_mk|| 1.16, bound/acc 136, tiles kept by the corrected rule 10

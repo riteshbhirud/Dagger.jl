@@ -1,0 +1,168 @@
+Precompiling packages...
+   2474.8 ms  ✓ Atomix
+   5801.0 ms  ✓ KernelAbstractions
+   1811.0 ms  ✓ KernelAbstractions → LinearAlgebraExt
+   2232.2 ms  ✓ KernelAbstractions → SparseArraysExt
+   3724.0 ms  ✓ NextLA
+  49978.2 ms  ✓ Dagger
+   5358.1 ms  ✓ Dagger → DistributionsExt
+   5593.2 ms  ✓ Dagger → SparseArraysExt
+  8 dependencies successfully precompiled in 86 seconds. 95 already precompiled.
+ERROR: LoadError: Some tests did not pass: 78 passed, 0 failed, 4 errored, 0 broken.
+in expression starting at /tmp/claude-3810/-scratch4-workspace-rbhirud-umass-edu-RL-experiments-dagger-project/da90cc52-1fc6-4c2a-9cbd-5158bf79ee09/scratchpad/run_orig_chol.jl:2
+Float32: Error During Test at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:25
+  Test threw exception
+  Expression: A ≈ DA ≈ B
+  DTaskFailedException:
+    Root Exception Type: Dagger.Sch.SchedulingException
+    Root Exception:
+  SchedulingException (No processors available, try widening scope)
+    This Task:  DTask(id=288, _tiles_norm_sq(16 inputs...))
+  Stacktrace:
+    [1] fetch(t::Dagger.ThunkFuture; proc::Nothing, raw::Bool, move_value::Bool, unwrap::Bool, uniform::Bool, local_only::Bool)
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:46
+    [2] fetch
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:34 [inlined]
+    [3] #fetch#109
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:103 [inlined]
+    [4] fetch
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:98 [inlined]
+    [5] _tile_norms_sq(A::DMatrix{Float32, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{Float32, 2, Matrix{Float32}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/array/linalg.jl:15
+    [6] norm2(A::DMatrix{Float32, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{Float32, 2, Matrix{Float32}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/array/linalg.jl:27
+    [7] norm
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:711 [inlined]
+    [8] isapprox(x::Matrix{Float32}, y::DMatrix{Float32, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{Float32, 2, Matrix{Float32}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}}; atol::Int64, rtol::Float32, nans::Bool, norm::typeof(norm))
+      @ LinearAlgebra ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:1987
+    [9] isapprox(x::Matrix{Float32}, y::DMatrix{Float32, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{Float32, 2, Matrix{Float32}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ LinearAlgebra ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:1981
+   [10] eval_test(evaluated::Expr, quoted::Expr, source::LineNumberNode, negate::Bool)
+      @ Test ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:363
+   [11] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:677 [inlined]
+   [12] macro expansion
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:25 [inlined]
+   [13] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1866 [inlined]
+   [14] top-level scope
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:1889
+Float64: Error During Test at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:25
+  Test threw exception
+  Expression: A ≈ DA ≈ B
+  DTaskFailedException:
+    Root Exception Type: Dagger.Sch.SchedulingException
+    Root Exception:
+  SchedulingException (No processors available, try widening scope)
+    This Task:  DTask(id=33929, _tiles_norm_sq(16 inputs...))
+  Stacktrace:
+    [1] fetch(t::Dagger.ThunkFuture; proc::Nothing, raw::Bool, move_value::Bool, unwrap::Bool, uniform::Bool, local_only::Bool)
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:46
+    [2] fetch
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:34 [inlined]
+    [3] #fetch#109
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:103 [inlined]
+    [4] fetch
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:98 [inlined]
+    [5] _tile_norms_sq(A::DMatrix{Float64, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{Float64, 2, Matrix{Float64}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/array/linalg.jl:15
+    [6] norm2(A::DMatrix{Float64, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{Float64, 2, Matrix{Float64}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/array/linalg.jl:27
+    [7] norm
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:711 [inlined]
+    [8] isapprox(x::Matrix{Float64}, y::DMatrix{Float64, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{Float64, 2, Matrix{Float64}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}}; atol::Int64, rtol::Float64, nans::Bool, norm::typeof(norm))
+      @ LinearAlgebra ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:1987
+    [9] isapprox(x::Matrix{Float64}, y::DMatrix{Float64, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{Float64, 2, Matrix{Float64}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ LinearAlgebra ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:1981
+   [10] eval_test(evaluated::Expr, quoted::Expr, source::LineNumberNode, negate::Bool)
+      @ Test ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:363
+   [11] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:677 [inlined]
+   [12] macro expansion
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:25 [inlined]
+   [13] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1866 [inlined]
+   [14] top-level scope
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:1889
+ComplexF32: Error During Test at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:25
+  Test threw exception
+  Expression: A ≈ DA ≈ B
+  DTaskFailedException:
+    Root Exception Type: Dagger.Sch.SchedulingException
+    Root Exception:
+  SchedulingException (No processors available, try widening scope)
+    This Task:  DTask(id=67523, _tiles_norm_sq(16 inputs...))
+  Stacktrace:
+    [1] fetch(t::Dagger.ThunkFuture; proc::Nothing, raw::Bool, move_value::Bool, unwrap::Bool, uniform::Bool, local_only::Bool)
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:46
+    [2] fetch
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:34 [inlined]
+    [3] #fetch#109
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:103 [inlined]
+    [4] fetch
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:98 [inlined]
+    [5] _tile_norms_sq(A::DMatrix{ComplexF32, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{ComplexF32, 2, Matrix{ComplexF32}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/array/linalg.jl:15
+    [6] norm2(A::DMatrix{ComplexF32, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{ComplexF32, 2, Matrix{ComplexF32}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/array/linalg.jl:27
+    [7] norm
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:711 [inlined]
+    [8] isapprox(x::Matrix{ComplexF32}, y::DMatrix{ComplexF32, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{ComplexF32, 2, Matrix{ComplexF32}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}}; atol::Int64, rtol::Float32, nans::Bool, norm::typeof(norm))
+      @ LinearAlgebra ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:1987
+    [9] isapprox(x::Matrix{ComplexF32}, y::DMatrix{ComplexF32, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{ComplexF32, 2, Matrix{ComplexF32}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ LinearAlgebra ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:1981
+   [10] eval_test(evaluated::Expr, quoted::Expr, source::LineNumberNode, negate::Bool)
+      @ Test ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:363
+   [11] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:677 [inlined]
+   [12] macro expansion
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:25 [inlined]
+   [13] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1866 [inlined]
+   [14] top-level scope
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:1889
+ComplexF64: Error During Test at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:25
+  Test threw exception
+  Expression: A ≈ DA ≈ B
+  DTaskFailedException:
+    Root Exception Type: Dagger.Sch.SchedulingException
+    Root Exception:
+  SchedulingException (No processors available, try widening scope)
+    This Task:  DTask(id=101108, _tiles_norm_sq(16 inputs...))
+  Stacktrace:
+    [1] fetch(t::Dagger.ThunkFuture; proc::Nothing, raw::Bool, move_value::Bool, unwrap::Bool, uniform::Bool, local_only::Bool)
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:46
+    [2] fetch
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:34 [inlined]
+    [3] #fetch#109
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:103 [inlined]
+    [4] fetch
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/dtask.jl:98 [inlined]
+    [5] _tile_norms_sq(A::DMatrix{ComplexF64, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{ComplexF64, 2, Matrix{ComplexF64}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/array/linalg.jl:15
+    [6] norm2(A::DMatrix{ComplexF64, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{ComplexF64, 2, Matrix{ComplexF64}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ Dagger /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/src/array/linalg.jl:27
+    [7] norm
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:711 [inlined]
+    [8] isapprox(x::Matrix{ComplexF64}, y::DMatrix{ComplexF64, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{ComplexF64, 2, Matrix{ComplexF64}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}}; atol::Int64, rtol::Float64, nans::Bool, norm::typeof(norm))
+      @ LinearAlgebra ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:1987
+    [9] isapprox(x::Matrix{ComplexF64}, y::DMatrix{ComplexF64, Blocks{2}, typeof(cat), Matrix{Dagger.Chunk{SubArray{ComplexF64, 2, Matrix{ComplexF64}, Tuple{UnitRange{Int64}, UnitRange{Int64}}, false}, MemPool.DRef, OSProc, AnyScope, Dagger.CPURAMMemorySpace}}, Dagger.DomainBlocks{2}})
+      @ LinearAlgebra ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/LinearAlgebra/src/generic.jl:1981
+   [10] eval_test(evaluated::Expr, quoted::Expr, source::LineNumberNode, negate::Bool)
+      @ Test ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:363
+   [11] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:677 [inlined]
+   [12] macro expansion
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:25 [inlined]
+   [13] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1866 [inlined]
+   [14] top-level scope
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky.jl:1889
+Test Summary:        | Pass  Error  Total     Time
+original cholesky.jl |   78      4     82  2m52.2s
+  Float32            |   21      1     22  1m03.8s
+  Float64            |   21      1     22    33.9s
+  ComplexF32         |   18      1     19    39.4s
+  ComplexF64         |   18      1     19    33.2s
+RNG of the outermost testset: Random.Xoshiro(0x0dc2965ca5fa2176, 0xabf2de5c7e8e7ede, 0x127447858d63188a, 0xb1a43f362c34f58c, 0x495e51891a07cf96)
+exit=1
