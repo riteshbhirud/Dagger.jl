@@ -1,0 +1,158 @@
+umd-cscdr-gpu002
+Mon Oct 26 07:14:15 UTC 2026
+No modules loaded
+/home/rbhirud_umass_edu/.juliaup/bin/julia
+julia version 1.12.6
+index, name, driver_version, memory.total [MiB]
+0, NVIDIA A100-SXM4-80GB, 595.91.07, 81920 MiB
+1, NVIDIA A100-SXM4-80GB, 595.91.07, 81920 MiB
+2, NVIDIA A100-SXM4-80GB, 595.91.07, 81920 MiB
+3, NVIDIA A100-SXM4-80GB, 595.91.07, 81920 MiB
+	[4mGPU0	GPU1	GPU2	GPU3	NIC0	NIC1	NIC2	CPU Affinity	NUMA Affinity	GPU NUMA ID[0m
+GPU0	 X 	NV12	NV12	NV12	PXB	PXB	PXB		0		N/A
+GPU1	NV12	 X 	NV12	NV12	NODE	NODE	NODE		0		N/A
+GPU2	NV12	NV12	 X 	NV12	NODE	NODE	NODE	104-119	1		N/A
+GPU3	NV12	NV12	NV12	 X 	NODE	NODE	NODE	104-119	1		N/A
+NIC0	PXB	NODE	NODE	NODE	 X 	PXB	PXB				
+NIC1	PXB	NODE	NODE	NODE	PXB	 X 	PIX				
+NIC2	PXB	NODE	NODE	NODE	PXB	PIX	 X 				
+
+Legend:
+
+  X    = Self
+  SYS  = Connection traversing PCIe as well as the SMP interconnect between NUMA nodes (e.g., QPI/UPI)
+  NODE = Connection traversing PCIe as well as the interconnect between PCIe Host Bridges within a NUMA node
+  PHB  = Connection traversing PCIe as well as a PCIe Host Bridge (typically the CPU)
+  PXB  = Connection traversing multiple PCIe bridges (without traversing the PCIe Host Bridge)
+  PIX  = Connection traversing at most a single PCIe bridge
+  NV#  = Connection traversing a bonded set of # NVLinks
+
+NIC Legend:
+
+  NIC0: ibp14s0
+  NIC1: rocep17s0f0
+  NIC2: rocep17s0f1
+
+4e7ca9f4 benchmark: Defer GPU profiling in the multi-GPU run; repeat its accounting
+CUDA.jl 6.4.2: 4 device(s), NVIDIA A100-SXM4-80GB
+Dagger 0.22.6 from /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-run-4e7ca9f4/src/Dagger.jl
+environment ready: /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/envs/mp_cuda_4e7ca9f4
+# date=2026-10-26T07:20:00.087 host=umd-cscdr-gpu002 gpus=4 x NVIDIA A100-SXM4-80GB
+# driver=13.3.0 runtime=13.4.0 CUDA.jl=6.4.2 julia=1.12.6 threads=16
+# dagger=0.22.6 dagger_commit=4e7ca9f4 DAGGER_CUDA_TASK_POOL=1 place=gpu reps=3 (median; warmup excluded) acct_reps=3 profile=deferred
+# lattice=Float64/Float32/TF32/BFloat16/Float16; transfers = Datadeps copies from :datadeps_copy logs, by direction and element type
+n,tile,accuracy,variant,median_s,min_s,max_s,speedup_vs_f64,gpu_busy_s,gpu_busy_frac,residual,residual_over_accuracy,hist_lower,gpu_gpu_MiB,gpu_gpu_f64_MiB,gpu_gpu_lowprec_MiB,gpu_gpu_MiB_min,gpu_gpu_MiB_max,transfers
+16384,1024,any,f64,0.8076,0.6876,0.8575,1.000,,,1.311e-15,,,1552.0,1552.0,0.0,1456.0,1616.0,gpu_gpu:Float64=194x/1552.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,0.0001,mp,1.5259,1.5209,1.6622,0.529,,,2.465e-07,2.465e-03,16/42/0/66/12,1876.0,1360.0,516.0,1868.0,2076.0,gpu_gpu:BFloat16=106x/212.0MiB gpu_gpu:Float16=20x/40.0MiB gpu_gpu:Float32=66x/264.0MiB gpu_gpu:Float64=170x/1360.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,0.0001,mp_cbt,1.4218,1.3512,1.4275,0.568,,,3.844e-07,3.844e-03,16/42/0/66/12,2208.0,1744.0,464.0,2096.0,2324.0,gpu_gpu:BFloat16=98x/196.0MiB gpu_gpu:Float16=18x/36.0MiB gpu_gpu:Float32=58x/232.0MiB gpu_gpu:Float64=218x/1744.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,0.0001,mp_recheck,2.3222,2.1742,2.3617,0.348,,,2.458e-07,2.458e-03,16/42/0/66/12,2600.0,1360.0,1240.0,2596.0,2904.0,gpu_gpu:BFloat16=106x/212.0MiB gpu_gpu:Float16=118x/236.0MiB gpu_gpu:Float32=198x/792.0MiB gpu_gpu:Float64=170x/1360.0MiB gpu_gpu:Int8=166x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,0.0001,static,1.5333,1.5277,1.5565,0.527,,,1.735e-06,1.735e-02,16/42/0/66/12,3564.0,2320.0,1244.0,3426.0,3696.0,gpu_gpu:BFloat16=251x/502.0MiB gpu_gpu:Float16=51x/102.0MiB gpu_gpu:Float32=160x/640.0MiB gpu_gpu:Float64=290x/2320.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-6,mp,1.4417,1.3804,1.4570,0.560,,,2.459e-07,2.459e-01,16/54/0/55/11,2092.0,1552.0,540.0,2048.0,2280.0,gpu_gpu:BFloat16=78x/156.0MiB gpu_gpu:Float16=20x/40.0MiB gpu_gpu:Float32=86x/344.0MiB gpu_gpu:Float64=194x/1552.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-6,mp_cbt,1.3569,1.2635,1.3614,0.595,,,2.469e-07,2.469e-01,16/54/0/55/11,2076.0,1488.0,588.0,2076.0,2128.0,gpu_gpu:BFloat16=98x/196.0MiB gpu_gpu:Float16=20x/40.0MiB gpu_gpu:Float32=88x/352.0MiB gpu_gpu:Float64=186x/1488.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-6,mp_recheck,2.0618,2.0568,2.1139,0.392,,,2.459e-07,2.459e-01,16/54/0/55/11,2648.0,1456.0,1192.0,2548.0,2648.0,gpu_gpu:BFloat16=80x/160.0MiB gpu_gpu:Float16=100x/200.0MiB gpu_gpu:Float32=208x/832.0MiB gpu_gpu:Float64=182x/1456.0MiB gpu_gpu:Int8=178x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-6,static,1.4091,1.3633,1.4795,0.573,,,2.648e-07,2.648e-01,16/54/0/55/11,3632.0,2392.0,1240.0,3482.0,3766.0,gpu_gpu:BFloat16=199x/398.0MiB gpu_gpu:Float16=43x/86.0MiB gpu_gpu:Float32=189x/756.0MiB gpu_gpu:Float64=299x/2392.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-8,mp,1.2841,1.2194,1.4145,0.629,,,3.345e-10,3.345e-02,58/33/0/45/0,1896.0,1600.0,296.0,1824.0,1996.0,gpu_gpu:BFloat16=64x/128.0MiB gpu_gpu:Float32=42x/168.0MiB gpu_gpu:Float64=200x/1600.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-8,mp_cbt,1.2058,1.1644,1.2181,0.670,,,3.416e-10,3.416e-02,58/33/0/45/0,1916.0,1568.0,348.0,1776.0,2016.0,gpu_gpu:BFloat16=70x/140.0MiB gpu_gpu:Float32=52x/208.0MiB gpu_gpu:Float64=196x/1568.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-8,mp_recheck,1.7829,1.6675,1.9103,0.453,,,1.551e-12,1.551e-04,58/33/0/45/0,2232.0,1472.0,760.0,2076.0,2260.0,gpu_gpu:BFloat16=74x/148.0MiB gpu_gpu:Float16=58x/116.0MiB gpu_gpu:Float32=124x/496.0MiB gpu_gpu:Float64=184x/1472.0MiB gpu_gpu:Int8=112x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,1024,1.0e-8,static,1.3500,1.3266,1.3780,0.598,,,5.335e-10,5.335e-02,58/33/0/45/0,2762.0,1944.0,818.0,2756.0,2968.0,gpu_gpu:BFloat16=157x/314.0MiB gpu_gpu:Float32=126x/504.0MiB gpu_gpu:Float64=243x/1944.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,any,f64,0.3209,0.2708,0.3303,1.000,,,1.087e-15,,,1664.0,1664.0,0.0,1664.0,1728.0,gpu_gpu:Float64=52x/1664.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,0.0001,mp,0.5192,0.4792,0.5527,0.618,,,5.798e-07,5.798e-03,8/7/0/15/6,2192.0,1728.0,464.0,1984.0,2240.0,gpu_gpu:BFloat16=26x/208.0MiB gpu_gpu:Float16=12x/96.0MiB gpu_gpu:Float32=10x/160.0MiB gpu_gpu:Float64=54x/1728.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,0.0001,mp_cbt,0.4924,0.4849,0.5538,0.652,,,1.204e-06,1.204e-02,8/7/0/15/6,2032.0,1600.0,432.0,2016.0,2192.0,gpu_gpu:BFloat16=24x/192.0MiB gpu_gpu:Float16=10x/80.0MiB gpu_gpu:Float32=10x/160.0MiB gpu_gpu:Float64=50x/1600.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,0.0001,mp_recheck,0.8045,0.7668,0.8264,0.399,,,3.608e-07,3.608e-03,8/7/0/15/6,2864.0,1664.0,1200.0,2816.0,2944.0,gpu_gpu:BFloat16=20x/160.0MiB gpu_gpu:Float16=38x/304.0MiB gpu_gpu:Float32=46x/736.0MiB gpu_gpu:Float64=52x/1664.0MiB gpu_gpu:Int8=40x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,0.0001,static,0.5956,0.5800,0.6048,0.539,,,9.774e-06,9.774e-02,8/7/0/15/6,3536.0,2496.0,1040.0,3408.0,3800.0,gpu_gpu:BFloat16=45x/360.0MiB gpu_gpu:Float16=25x/200.0MiB gpu_gpu:Float32=30x/480.0MiB gpu_gpu:Float64=78x/2496.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,1.0e-6,mp,0.5374,0.4981,0.5628,0.597,,,3.610e-07,3.610e-01,8/13/0/10/5,2336.0,1792.0,544.0,2304.0,2432.0,gpu_gpu:BFloat16=18x/144.0MiB gpu_gpu:Float16=10x/80.0MiB gpu_gpu:Float32=20x/320.0MiB gpu_gpu:Float64=56x/1792.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,1.0e-6,mp_cbt,0.5123,0.4845,0.5191,0.626,,,3.666e-07,3.666e-01,8/13/0/10/5,2240.0,1664.0,576.0,2016.0,2288.0,gpu_gpu:BFloat16=16x/128.0MiB gpu_gpu:Float16=8x/64.0MiB gpu_gpu:Float32=24x/384.0MiB gpu_gpu:Float64=52x/1664.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,1.0e-6,mp_recheck,0.7765,0.7733,0.7832,0.413,,,3.609e-07,3.609e-01,8/13/0/10/5,2720.0,1600.0,1120.0,2608.0,2832.0,gpu_gpu:BFloat16=12x/96.0MiB gpu_gpu:Float16=24x/192.0MiB gpu_gpu:Float32=52x/832.0MiB gpu_gpu:Float64=50x/1600.0MiB gpu_gpu:Int8=52x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,1.0e-6,static,0.6014,0.5888,0.6166,0.534,,,3.954e-07,3.954e-01,8/13/0/10/5,3720.0,2624.0,1096.0,3480.0,3936.0,gpu_gpu:BFloat16=31x/248.0MiB gpu_gpu:Float16=22x/176.0MiB gpu_gpu:Float32=42x/672.0MiB gpu_gpu:Float64=82x/2624.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,1.0e-8,mp,0.4546,0.4488,0.4684,0.706,,,8.253e-09,8.253e-01,17/9/0/10/0,2096.0,1728.0,368.0,1904.0,2208.0,gpu_gpu:BFloat16=14x/112.0MiB gpu_gpu:Float32=16x/256.0MiB gpu_gpu:Float64=54x/1728.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,1.0e-8,mp_cbt,0.4532,0.4228,0.5103,0.708,,,8.254e-09,8.254e-01,17/9/0/10/0,2096.0,1792.0,304.0,2096.0,2128.0,gpu_gpu:BFloat16=18x/144.0MiB gpu_gpu:Float32=10x/160.0MiB gpu_gpu:Float64=56x/1792.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,1.0e-8,mp_recheck,0.6319,0.6159,0.6810,0.508,,,1.087e-12,1.087e-04,17/9/0/10/0,2368.0,1600.0,768.0,2352.0,2416.0,gpu_gpu:BFloat16=14x/112.0MiB gpu_gpu:Float16=14x/112.0MiB gpu_gpu:Float32=34x/544.0MiB gpu_gpu:Float64=50x/1600.0MiB gpu_gpu:Int8=26x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+16384,2048,1.0e-8,static,0.5287,0.5065,0.5832,0.607,,,9.376e-09,9.376e-01,17/9/0/10/0,3160.0,2240.0,920.0,3112.0,3168.0,gpu_gpu:BFloat16=35x/280.0MiB gpu_gpu:Float32=40x/640.0MiB gpu_gpu:Float64=70x/2240.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,any,f64,4.7258,4.6544,5.0005,1.000,,,,,,6480.0,6480.0,0.0,6096.0,6544.0,gpu_gpu:Float64=810x/6480.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,0.0001,mp,7.5890,7.2372,7.6782,0.623,,,,,32/157/0/300/39,8188.0,6096.0,2092.0,7896.0,8336.0,gpu_gpu:BFloat16=480x/960.0MiB gpu_gpu:Float16=62x/124.0MiB gpu_gpu:Float32=252x/1008.0MiB gpu_gpu:Float64=762x/6096.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,0.0001,mp_cbt,7.5835,7.4921,8.1267,0.623,,,,,32/157/0/300/39,8128.0,6128.0,2000.0,7800.0,8248.0,gpu_gpu:BFloat16=468x/936.0MiB gpu_gpu:Float16=60x/120.0MiB gpu_gpu:Float32=236x/944.0MiB gpu_gpu:Float64=766x/6128.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,0.0001,mp_recheck,12.6750,12.4919,13.2723,0.373,,,,,32/157/0/300/39,11368.0,6160.0,5208.0,11028.0,11628.0,gpu_gpu:BFloat16=436x/872.0MiB gpu_gpu:Float16=528x/1056.0MiB gpu_gpu:Float32=820x/3280.0MiB gpu_gpu:Float64=770x/6160.0MiB gpu_gpu:Int8=774x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,0.0001,static,8.2552,8.2547,8.2863,0.572,,,,,32/157/0/300/39,14098.0,9344.0,4754.0,14068.0,14504.0,gpu_gpu:BFloat16=1111x/2222.0MiB gpu_gpu:Float16=154x/308.0MiB gpu_gpu:Float32=556x/2224.0MiB gpu_gpu:Float64=1168x/9344.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,1.0e-6,mp,8.1757,8.0722,8.3074,0.578,,,,,32/243/0/231/22,7956.0,5760.0,2196.0,7704.0,8292.0,gpu_gpu:BFloat16=358x/716.0MiB gpu_gpu:Float16=36x/72.0MiB gpu_gpu:Float32=352x/1408.0MiB gpu_gpu:Float64=720x/5760.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,1.0e-6,mp_cbt,7.8118,7.5522,7.9681,0.605,,,,,32/243/0/231/22,8192.0,5936.0,2256.0,7932.0,8716.0,gpu_gpu:BFloat16=360x/720.0MiB gpu_gpu:Float16=32x/64.0MiB gpu_gpu:Float32=368x/1472.0MiB gpu_gpu:Float64=742x/5936.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,1.0e-6,mp_recheck,12.0181,12.0112,12.2965,0.393,,,,,32/243/0/231/22,10084.0,5600.0,4484.0,10064.0,10616.0,gpu_gpu:BFloat16=352x/704.0MiB gpu_gpu:Float16=370x/740.0MiB gpu_gpu:Float32=760x/3040.0MiB gpu_gpu:Float64=700x/5600.0MiB gpu_gpu:Int8=764x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,1.0e-6,static,8.5333,8.1962,8.6148,0.554,,,,,32/243/0/231/22,14626.0,9112.0,5514.0,14522.0,14822.0,gpu_gpu:BFloat16=851x/1702.0MiB gpu_gpu:Float16=78x/156.0MiB gpu_gpu:Float32=914x/3656.0MiB gpu_gpu:Float64=1139x/9112.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,1.0e-8,mp,7.5039,7.4901,7.6751,0.630,,,,,203/115/0/190/20,7704.0,6384.0,1320.0,7280.0,8064.0,gpu_gpu:BFloat16=288x/576.0MiB gpu_gpu:Float16=32x/64.0MiB gpu_gpu:Float32=170x/680.0MiB gpu_gpu:Float64=798x/6384.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,1.0e-8,mp_cbt,7.2655,7.2565,7.4693,0.650,,,,,203/115/0/190/20,7720.0,6288.0,1432.0,7572.0,7764.0,gpu_gpu:BFloat16=314x/628.0MiB gpu_gpu:Float16=34x/68.0MiB gpu_gpu:Float32=184x/736.0MiB gpu_gpu:Float64=786x/6288.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,1.0e-8,mp_recheck,9.9423,9.6721,10.1862,0.475,,,,,203/115/0/190/20,9332.0,6048.0,3284.0,9268.0,9872.0,gpu_gpu:BFloat16=290x/580.0MiB gpu_gpu:Float16=336x/672.0MiB gpu_gpu:Float32=508x/2032.0MiB gpu_gpu:Float64=756x/6048.0MiB gpu_gpu:Int8=494x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,1024,1.0e-8,static,7.8575,7.8474,8.1215,0.601,,,,,203/115/0/190/20,11464.0,8176.0,3288.0,11378.0,11538.0,gpu_gpu:BFloat16=709x/1418.0MiB gpu_gpu:Float16=77x/154.0MiB gpu_gpu:Float32=429x/1716.0MiB gpu_gpu:Float64=1022x/8176.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+# residual n=32768 tile=1024 variant=mp accuracy=1e-08: 6.921e-10 (6.921e-02 of accuracy)
+# residual n=32768 tile=1024 variant=mp_cbt accuracy=1e-08: 3.129e-08 (3.129e+00 of accuracy)
+# residual n=32768 tile=1024 variant=mp_recheck accuracy=1e-08: 3.700e-12 (3.700e-04 of accuracy)
+# residual n=32768 tile=1024 variant=static accuracy=1e-08: 1.790e-08 (1.790e+00 of accuracy)
+32768,2048,any,f64,1.5619,1.4944,1.5685,1.000,,,,,,6272.0,6272.0,0.0,6016.0,6976.0,gpu_gpu:Float64=196x/6272.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,0.0001,mp,2.3652,2.3403,2.4559,0.660,,,,,16/42/0/66/12,8208.0,6208.0,2000.0,7680.0,8304.0,gpu_gpu:BFloat16=102x/816.0MiB gpu_gpu:Float16=16x/128.0MiB gpu_gpu:Float32=66x/1056.0MiB gpu_gpu:Float64=194x/6208.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,0.0001,mp_cbt,2.3322,2.2757,2.3404,0.670,,,,,16/42/0/66/12,8096.0,6080.0,2016.0,7504.0,8224.0,gpu_gpu:BFloat16=102x/816.0MiB gpu_gpu:Float16=22x/176.0MiB gpu_gpu:Float32=64x/1024.0MiB gpu_gpu:Float64=190x/6080.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,0.0001,mp_recheck,3.5983,3.4373,3.8317,0.434,,,,,16/42/0/66/12,10912.0,6208.0,4704.0,9568.0,11392.0,gpu_gpu:BFloat16=80x/640.0MiB gpu_gpu:Float16=104x/832.0MiB gpu_gpu:Float32=202x/3232.0MiB gpu_gpu:Float64=194x/6208.0MiB gpu_gpu:Int8=168x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,0.0001,static,2.7621,2.7553,2.8281,0.565,,,,,16/42/0/66/12,14352.0,9536.0,4816.0,13688.0,14504.0,gpu_gpu:BFloat16=230x/1840.0MiB gpu_gpu:Float16=46x/368.0MiB gpu_gpu:Float32=163x/2608.0MiB gpu_gpu:Float64=298x/9536.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,1.0e-6,mp,2.6290,2.5775,2.6444,0.594,,,,,16/54/0/55/11,7984.0,5632.0,2352.0,7936.0,8560.0,gpu_gpu:BFloat16=94x/752.0MiB gpu_gpu:Float16=20x/160.0MiB gpu_gpu:Float32=90x/1440.0MiB gpu_gpu:Float64=176x/5632.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,1.0e-6,mp_cbt,2.4670,2.2834,2.4831,0.633,,,,,16/54/0/55/11,8016.0,5952.0,2064.0,7776.0,8192.0,gpu_gpu:BFloat16=82x/656.0MiB gpu_gpu:Float16=16x/128.0MiB gpu_gpu:Float32=80x/1280.0MiB gpu_gpu:Float64=186x/5952.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,1.0e-6,mp_recheck,3.5984,3.5693,3.7192,0.434,,,,,16/54/0/55/11,10512.0,6080.0,4432.0,10064.0,11040.0,gpu_gpu:BFloat16=80x/640.0MiB gpu_gpu:Float16=90x/720.0MiB gpu_gpu:Float32=192x/3072.0MiB gpu_gpu:Float64=190x/6080.0MiB gpu_gpu:Int8=178x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,1.0e-6,static,2.7595,2.7453,2.8174,0.566,,,,,16/54/0/55/11,14608.0,9344.0,5264.0,14352.0,14800.0,gpu_gpu:BFloat16=201x/1608.0MiB gpu_gpu:Float16=43x/344.0MiB gpu_gpu:Float32=207x/3312.0MiB gpu_gpu:Float64=292x/9344.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,1.0e-8,mp,2.2810,2.2455,2.3280,0.685,,,,,58/33/0/45/0,7344.0,5824.0,1520.0,7296.0,7392.0,gpu_gpu:BFloat16=74x/592.0MiB gpu_gpu:Float32=58x/928.0MiB gpu_gpu:Float64=182x/5824.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,1.0e-8,mp_cbt,2.3599,2.3085,2.4005,0.662,,,,,58/33/0/45/0,7504.0,6144.0,1360.0,6736.0,7952.0,gpu_gpu:BFloat16=66x/528.0MiB gpu_gpu:Float32=52x/832.0MiB gpu_gpu:Float64=192x/6144.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,1.0e-8,mp_recheck,3.1117,2.9607,3.2394,0.502,,,,,58/33/0/45/0,9168.0,6336.0,2832.0,8592.0,9408.0,gpu_gpu:BFloat16=74x/592.0MiB gpu_gpu:Float16=52x/416.0MiB gpu_gpu:Float32=114x/1824.0MiB gpu_gpu:Float64=198x/6336.0MiB gpu_gpu:Int8=124x/0.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+32768,2048,1.0e-8,static,2.7005,2.5087,2.7133,0.578,,,,,58/33/0/45/0,12232.0,8672.0,3560.0,11664.0,12416.0,gpu_gpu:BFloat16=187x/1496.0MiB gpu_gpu:Float32=129x/2064.0MiB gpu_gpu:Float64=271x/8672.0MiB gpu_host:Int64=1x/0.0MiB host_gpu:Int64=1x/0.0MiB
+# residual n=32768 tile=2048 variant=mp accuracy=1e-08: 5.905e-10 (5.905e-02 of accuracy)
+# residual n=32768 tile=2048 variant=mp_cbt accuracy=1e-08: 5.930e-10 (5.930e-02 of accuracy)
+# residual n=32768 tile=2048 variant=mp_recheck accuracy=1e-08: 2.831e-12 (2.831e-04 of accuracy)
+# residual n=32768 tile=2048 variant=static accuracy=1e-08: 1.160e-09 (1.160e-01 of accuracy)
+busy: 16384,1024,any,f64,0.2189,0.068
+busy: 16384,1024,0.0001,mp,0.2833,0.046
+busy: 16384,1024,0.0001,mp_cbt,0.2620,0.046
+busy: 16384,1024,0.0001,mp_recheck,0.3666,0.039
+busy: 16384,1024,0.0001,static,0.3042,0.050
+busy: 16384,1024,1.0e-6,mp,0.2632,0.046
+busy: 16384,1024,1.0e-6,mp_cbt,0.2647,0.049
+busy: 16384,1024,1.0e-6,mp_recheck,0.3726,0.045
+busy: 16384,1024,1.0e-6,static,0.3212,0.057
+busy: 16384,1024,1.0e-8,mp,0.2540,0.049
+busy: 16384,1024,1.0e-8,mp_cbt,0.2554,0.053
+busy: 16384,1024,1.0e-8,mp_recheck,0.2986,0.042
+busy: 16384,1024,1.0e-8,static,0.2834,0.052
+busy: 16384,2048,any,f64,0.1269,0.099
+busy: 16384,2048,0.0001,mp,0.1270,0.061
+busy: 16384,2048,0.0001,mp_cbt,0.1155,0.059
+busy: 16384,2048,0.0001,mp_recheck,0.1500,0.047
+busy: 16384,2048,0.0001,static,0.1277,0.054
+busy: 16384,2048,1.0e-6,mp,0.1413,0.066
+busy: 16384,2048,1.0e-6,mp_cbt,0.1315,0.064
+busy: 16384,2048,1.0e-6,mp_recheck,0.1560,0.050
+busy: 16384,2048,1.0e-6,static,0.1455,0.060
+busy: 16384,2048,1.0e-8,mp,0.1361,0.075
+busy: 16384,2048,1.0e-8,mp_cbt,0.1357,0.075
+busy: 16384,2048,1.0e-8,mp_recheck,0.1551,0.061
+busy: 16384,2048,1.0e-8,static,0.1468,0.069
+busy: 32768,1024,any,f64,1.2800,0.068
+busy: 32768,1024,0.0001,mp,1.4500,0.048
+busy: 32768,1024,0.0001,mp_cbt,1.4100,0.046
+busy: 32768,1024,0.0001,mp_recheck,1.9400,0.038
+busy: 32768,1024,0.0001,static,1.6100,0.049
+busy: 32768,1024,1.0e-6,mp,1.2000,0.037
+busy: 32768,1024,1.0e-6,mp_cbt,1.2300,0.039
+busy: 32768,1024,1.0e-6,mp_recheck,1.5300,0.032
+busy: 32768,1024,1.0e-6,static,1.3500,0.040
+busy: 32768,1024,1.0e-8,mp,1.1300,0.038
+busy: 32768,1024,1.0e-8,mp_cbt,1.1800,0.041
+busy: 32768,1024,1.0e-8,mp_recheck,1.3600,0.034
+busy: 32768,1024,1.0e-8,static,1.2700,0.040
+busy: 32768,2048,any,f64,0.6176,0.099
+busy: 32768,2048,0.0001,mp,0.5517,0.058
+busy: 32768,2048,0.0001,mp_cbt,0.5207,0.056
+busy: 32768,2048,0.0001,mp_recheck,0.6541,0.045
+busy: 32768,2048,0.0001,static,0.5666,0.051
+busy: 32768,2048,1.0e-6,mp,0.5881,0.056
+busy: 32768,2048,1.0e-6,mp_cbt,0.5684,0.058
+busy: 32768,2048,1.0e-6,mp_recheck,0.6742,0.047
+busy: 32768,2048,1.0e-6,static,0.6117,0.055
+busy: 32768,2048,1.0e-8,mp,0.6004,0.066
+busy: 32768,2048,1.0e-8,mp_cbt,0.6240,0.066
+busy: 32768,2048,1.0e-8,mp_recheck,0.6510,0.052
+busy: 32768,2048,1.0e-8,static,0.6509,0.060
+results in /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-run-4e7ca9f4/benchmark/results/umd-cscdr-gpu002-multigpu-20261026-071415
+Mon Oct 26 08:10:07 UTC 2026
