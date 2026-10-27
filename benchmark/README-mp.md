@@ -24,6 +24,29 @@ julia benchmark/mp_env_setup.jl ../envs/mp_cpu  cpu
 
 `mp_run.sbatch` also runs this step itself if `$DAGGER_MP_ENV/Manifest.toml` does not exist. On compute nodes without network access, run it once beforehand as above.
 
+## Job A: H100 single-GPU Cholesky against the kernel-only floor
+
+`jobA_cholesky.sbatch` is self-contained. It creates a worktree pinned at `DAGGER_MP_COMMIT` (`../Dagger.jl-run-<commit>`), builds `../envs/mp_cuda_<commit>` if missing, runs with the pool on, and writes `jobA_cholesky.csv`, `_busy.csv`, `.md` and `_speedup.pdf`/`_wall.pdf` to `<worktree>/benchmark/results/<host>-jobA-<date>/`. Submit from the repository root on Unity:
+
+```bash
+sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+  --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD) benchmark/jobA_cholesky.sbatch
+```
+
+- **Grid:** n ∈ {16384, 32768}, tiles {1024, 2048, 4096}, accuracy {1e-4, 1e-6, 1e-8}. Override with `DAGGER_MP_NS` / `DAGGER_MP_TILES` / `DAGGER_MP_ACCS` (`:`-separated).
+- **Pass 1:** lattice Float64/Float32/TF32/BFloat16/Float16 with variants f64, f32, mp, mp_recheck, static.
+- **Pass 2:** lattice Float64/Float16 with the mixed variants only.
+- **Pass 3:** `f64_emulated`, plain Float64 with cuBLAS fixed-point FP64 emulation (cuBLAS ≥ 13.1), in its own process. The CSV header records a DGEMM probe saying whether emulation actually changed the result on this GPU.
+- **Each row records:**
+  - 3 reps (median);
+  - the residual, once, outside the timing;
+  - the kernel-only floor (`mp_floor_lib.jl`) for f64, f64_emulated and mp;
+  - Dagger task count, per-task overhead, conversions and tiles per precision;
+  - GPU busy, from a final profiling pass.
+- **The report** (`jobA_report.jl`) adds:
+  - each row's speedup over Float64 next to its floor's, and the share of the floor's speedup Dagger achieves;
+  - speedup at matched residual, against the fastest uniform-precision run whose residual is no worse.
+
 ## H100 (CUDA)
 
 Replace `<partition>` (and add `--account=...`) for your site:
