@@ -7,7 +7,9 @@
 #   DAGGER_MP_NS        default 16384,32768
 #   DAGGER_MP_TILES     default 1024,2048,4096
 #   DAGGER_MP_ACCS      default 1e-4,1e-6,1e-8
-#   DAGGER_MP_VARIANTS  subset of f64,f32,mp,mp_recheck,static (default all),
+#   DAGGER_MP_VARIANTS  subset of f64,f32,mp,mp_product,mp_recheck,static
+#                       (default all but mp_product; mp_product is
+#                       cholesky_mp!(; criterion=:product)),
 #                       or f64_emulated alone (see below)
 #   DAGGER_MP_LATTICE   from f64,f32,tf32,bf16,f16 (default all five)
 #   DAGGER_MP_PASS      label written into every row (default the lattice)
@@ -83,6 +85,8 @@ function run_variant_on(v, D, acc)
             parent(L), nothing
         elseif v == "mp"
             C, p, _ = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE); C.factors, p
+        elseif v == "mp_product"
+            C, _, s = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE, criterion=:product); C.factors, s.runtime_map
         elseif v == "mp_recheck"
             C, _, s = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE, recheck_on_factor=true); C.factors, s.runtime_map
         elseif v == "static"
@@ -175,7 +179,7 @@ function main()
             n % bs == 0 || continue
             D64 = place(A, Float64, bs)
             D32 = "f32" in VARIANTS ? place(A, Float32, bs) : nothing
-            needs_floor = any(in(("f64", "f64_emulated", "mp")), VARIANTS)
+            needs_floor = any(in(("f64", "f64_emulated", "mp", "mp_product")), VARIANTS)
             T0 = needs_floor ? device_tiles(A, bs) : nothing
             for (vi, v) in enumerate(VARIANTS), acc in (v in ("f64", "f32", "f64_emulated") ? [NaN] : ACCS)
                 status = "ok"
@@ -196,6 +200,9 @@ function main()
                     elseif v == "mp"
                         fl, _, fpmap = time_floor(T -> floor_mp!(T, acc, LATTICE), T0, REPS)
                         fpmap == pmap || (status = "floor precision map differs")
+                    elseif v == "mp_product"
+                        # The kernels of the run's runtime precision map
+                        fl, _, _ = time_floor(T -> floor_mp!(T, acc, LATTICE; pmap=pmap), T0, REPS)
                     end
                     reclaim!()
                     push!(to_profile, (v, n, bs, acc, med))

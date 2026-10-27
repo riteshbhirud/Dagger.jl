@@ -314,6 +314,25 @@ end
         @test host_L(C) ≈ tril(collect(parent(L_ref)))
     end
 
+    @testset "criterion=:product removes the Float32-product error" begin
+        # Large tiles admitted to Float32 by the storage rule carry the whole
+        # residual of the dynamic path (benchmark/review.md, S1): at n=8192,
+        # NT=8, 1e-8 the storage rule's residual is 0.23 of the target and
+        # the product rule's 1e-8 of it, with tiles still demoted.
+        x = sort(rand(MersenneTwister(1234), 8192))
+        B = [exp(-(x[i] - x[j])^2 / 0.01) for i in 1:8192, j in 1:8192]
+        B[diagind(B)] .+= 0.1
+        DB = distribute(B, Blocks(1024, 1024))
+        res(C) = (L = host_L(C); norm(B - L * L') / norm(B))
+        Cs, _, ss = Dagger.cholesky_mp!(copy(DB); accuracy=1e-8, lattice=(Float64, Float32), criterion=:storage)
+        Cp, _, sp = Dagger.cholesky_mp!(copy(DB); accuracy=1e-8, lattice=(Float64, Float32), criterion=:product)
+        rs, rp = res(Cs), res(Cp)
+        @test rp <= 1e-8
+        @test rp < rs / 100
+        @test any(!=(Float64), sp.runtime_map)       # still demotes
+        @test_throws ArgumentError Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, criterion=:other)
+    end
+
     @testset "non-SPD input surfaces as PosDefException" begin
         B = copy(A)
         B[200, 200] = -1e6

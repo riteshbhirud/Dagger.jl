@@ -47,7 +47,28 @@ sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
   - each row's speedup over Float64 next to its floor's, and the share of the floor's speedup Dagger achieves;
   - speedup at matched residual, against the fastest uniform-precision run whose residual is no worse.
 
+## Job A2: Job A's mixed rows after the review fixes
+
+This job reruns Job A's mixed rows after the review fixes:
+- the GPU default lattice (Float64, BFloat16, Float16, with BFloat16 × Float16 pairs at Float16);
+- both precision criteria: `mp` is `:storage`, and `mp_product` is `:product`, whose floor uses the run's runtime map;
+- the Float64 baseline and the floors.
+
+Grid: n=32768, tiles 2048 and 4096, all three accuracies. A small smoke run goes first and stops the job if any variant fails.
+
+```bash
+sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+  --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD) benchmark/jobA2_cholesky.sbatch
+```
+
 ## Job B: H100 tiled GEMM (`Dagger.gemm_mp!`)
+
+`DAGGER_MP_PASSES` (default `1:2:3`) selects passes. For example, rerun only B1's Float64 + Float16 and emulation passes; pass 2 now includes its own `f64` baseline:
+
+```bash
+sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+  --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD),DAGGER_MP_PASSES=2:3 benchmark/jobB_gemm.sbatch
+```
 
 `jobB_gemm.sbatch` is self-contained in the same way as Job A, with results in `<worktree>/benchmark/results/<host>-jobB<ngpu>-<date>/`.
 

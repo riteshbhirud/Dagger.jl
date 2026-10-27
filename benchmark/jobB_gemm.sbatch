@@ -60,9 +60,16 @@ export JULIA_NUM_THREADS="$THREADS" OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 export DAGGER_CUDA_TASK_POOL=1 DAGGER_MP_NGPU="$NGPU"
 run() { "$JULIA" -t "$THREADS" --project="$ENV_DIR" "$WT/benchmark/jobB_gemm.jl" "$CSV"; }
 
-DAGGER_MP_LATTICE=f64,f32,tf32,bf16,f16 DAGGER_MP_VARIANTS=f64,f32,mp,mp_cbt,mp_cache run
-if [ "$NGPU" = 1 ]; then
-    DAGGER_MP_LATTICE=f64,f16 DAGGER_MP_VARIANTS=mp,mp_cbt,mp_cache run
+# DAGGER_MP_PASSES selects passes (':'-separated), default 1:2:3; pass 1
+# includes the f64/f32 baselines the others are compared against
+PASSES=":${DAGGER_MP_PASSES:-1:2:3}:"
+if [[ "$PASSES" == *:1:* ]]; then
+    DAGGER_MP_LATTICE=f64,f32,tf32,bf16,f16 DAGGER_MP_VARIANTS=f64,f32,mp,mp_cbt,mp_cache run
+fi
+if [ "$NGPU" = 1 ] && [[ "$PASSES" == *:2:* ]]; then
+    DAGGER_MP_LATTICE=f64,f16 DAGGER_MP_VARIANTS=f64,mp,mp_cbt,mp_cache run
+fi
+if [ "$NGPU" = 1 ] && [[ "$PASSES" == *:3:* ]]; then
     CUBLAS_EMULATION_STRATEGY=eager DAGGER_MP_VARIANTS=f64_emulated run
 fi
 

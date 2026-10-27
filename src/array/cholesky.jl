@@ -490,6 +490,9 @@ function _mp_alloc_shadows(reqs::Vector{Tuple{Chunk,DataType}})
     end
     return out
 end
+# `_MPSel` requests a recheck selector (`_mp_alloc_sel`) instead of a shadow
+struct _MPSel end
+_mp_alloc_shadow(::Type{_MPSel}, x) = _mp_alloc_sel(x)
 _mp_alloc_shadows_local(reqs) =
     Chunk[with_context(() -> tochunk(_mp_alloc_shadow(T, poolget(c.handle)), c.processor), c.processor)
           for (c, T) in reqs]
@@ -509,8 +512,9 @@ function trsm_demote_recheck!(side, uplo, transA, diag, alpha, A, B, sel, bounds
 end
 
 """
-    cholesky_mp!(A::DArray{Float64,2}; accuracy, lattice=(Float64, Float32, Float16))
-        -> (C::Cholesky, pmap::Matrix{DataType})
+    cholesky_mp!(A::DArray{Float64,2}; accuracy, lattice=Dagger._mp_default_lattice(A),
+                 criterion=:storage, recheck_on_factor=false, ...)
+        -> (C::Cholesky, pmap::Matrix{DataType}, (; promotions, runtime_map))
 
 Lower-triangular tiled Cholesky of `A` in place, with mixed-precision trailing
 updates.
@@ -525,7 +529,28 @@ updates.
 
 When the two inputs of a `gemm` have different precisions, the
 lower-precision one is read from its Float64 original instead, so the
-kernel never computes below its higher-precision input. Every `potrf`, every
+kernel never computes below its higher-precision input. The exception is a
+BFloat16 and a Float16 input: both shadows are read and the product is
+computed at Float16 with Float32 accumulation, when both tiles fit Float16's
+range.
+
+The default `lattice` depends on where the tiles live. It is Float64,
+BFloat16, Float16 on A100/H100-class GPUs, where FP64 runs on tensor cores
+and Float32 tiles would be slower than Float64 ones. Elsewhere it is
+Float64, Float32, Float16. TF32 is available as `Dagger.TF32` but is never in
+a default lattice.
+
+`criterion=:storage` (the default) is the offline rule of `precision_map`,
+which counts the rounding of storing a tile once.
+`criterion=:product` re-tests each factored tile `L_mk` after its `trsm`
+(the recheck machinery below). The test also counts the error of computing
+the tile's products in their compute precision against partner tiles:
+
+    (u_T + sqrt(bs) * u_C(T)) * ||L_mk||_F * sqrt(tr(A)) < accuracy * ||A||_F / NT
+
+Here `u = eps/2`, and `u_C` is the compute precision (Float32 for Float32
+and 16-bit tiles, TF32 for TF32). See `benchmark/review.md` (S1). It is a
+sufficient condition, and conservative. Every `potrf`, every
 `InOut` target and the returned factor are Float64. When nothing is demoted,
 this performs exactly the kernels of `_chol!(A, LowerTriangular)`.
 
@@ -576,10 +601,14 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                       recheck_on_factor::Bool=false,
                       cast_before_transfer::Bool=cast_before_transfer_default(),
                       shadow_cache::Bool=shadow_cache_default(),
-                      fuse_demote::Bool=fuse_demote_default())
-    if recheck_on_factor
+                      fuse_demote::Bool=fuse_demote_default(),
+                      criterion::Symbol=:storage)
+    criterion in (:storage, :product) ||
+        throw(ArgumentError("criterion must be :storage or :product, got :$criterion"))
+    if recheck_on_factor || criterion === :product
         try
-            return _cholesky_mp_recheck!(A; accuracy, lattice, cast_before_transfer, shadow_cache)
+            return _cholesky_mp_recheck!(A; accuracy, lattice, cast_before_transfer, shadow_cache,
+                                         fuse_demote, criterion)
         finally
             shadow_cache && _mp_cache_clear_everywhere!()
         end
@@ -745,8 +774,14 @@ end
 
 _mp_trace(X) = sum(view(X, LinearAlgebra.diagind(X)))
 
+# Unit roundoff (as eps) of the precision a product of tiles stored at `T` is
+# computed in: Float32 for Float32 and 16-bit tiles (Float32 accumulation),
+# TF32 for TF32 tiles
+_mp_compute_eps(::Type{T}) where T = T === TF32 ? _mp_eps(TF32) : _mp_eps(Float32)
+
 function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
-                               cast_before_transfer::Bool=false, shadow_cache::Bool=false)
+                               cast_before_transfer::Bool=false, shadow_cache::Bool=false,
+                               fuse_demote::Bool=false, criterion::Symbol=:storage)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -782,16 +817,35 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                 p === T && continue
                 cands[(m, k)] = [S for S in lowtypes if _mp_key(S) <= _mp_key(p)]
             end
-            shadows = Dict{Tuple{Int,Int},Vector{DTask}}()
-            sels = Dict{Tuple{Int,Int},DTask}()
-            for k in 1:nt, m in (k+1):mt
-                haskey(cands, (m, k)) || continue
-                shadows[(m, k)] = [Dagger.@spawn _mp_alloc_shadow(S, Ac[m, k]) for S in cands[(m, k)]]
-                sels[(m, k)] = Dagger.@spawn _mp_alloc_sel(Ac[m, k])
+            # Candidate shadows and selectors, preallocated in one pass (no
+            # allocation tasks in the graph)
+            dkeys = [(m, k) for k in 1:nt for m in (k+1):mt if haskey(cands, (m, k))]
+            chunk_of(x) = x isa DTask ? fetch(x; raw=true)::Chunk : x::Chunk
+            reqs = Tuple{Chunk,DataType}[]
+            for mk in dkeys, S in [cands[mk]; _MPSel]
+                push!(reqs, (chunk_of(Ac[mk...]), S))
+            end
+            allocated = _mp_alloc_shadows(reqs)
+            shadows = Dict{Tuple{Int,Int},Vector{Chunk}}()
+            sels = Dict{Tuple{Int,Int},Chunk}()
+            pos = 0
+            for mk in dkeys
+                nc = length(cands[mk])
+                shadows[mk] = allocated[pos+1:pos+nc]
+                sels[mk] = allocated[pos+nc+1]
+                pos += nc + 1
             end
             slot(m, k, i) = i <= length(shadows[(m, k)]) ? shadows[(m, k)][i] : nothing
-            bounds(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ?
-                                  accuracy * L_norm / (NT * _mp_eps(cands[(m, k)][i])) : 0.0, 3)
+            # :storage: ||L_mk|| against u_high*||L||_F/(NT*eps(S)).
+            # :product: the per-tile rule of benchmark/review.md (S1), which
+            # also counts the error of computing the tile's products in
+            # their compute precision against partner tiles (bounded by
+            # ||L||_F = sqrt(tr A)), with u = eps/2:
+            #   (u_S + sqrt(bs) u_C(S)) ||L_mk|| sqrt(tr A) < u_high ||A||_F / NT
+            bound(S) = criterion === :product ?
+                accuracy * global_norm / (NT * (_mp_eps(S) / 2 + sqrt(min_bs) * _mp_compute_eps(S) / 2) * L_norm) :
+                accuracy * L_norm / (NT * _mp_eps(S))
+            bounds(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ? bound(cands[(m, k)][i]) : 0.0, 3)
             maxes(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ?
                                  _mp_floatmax(cands[(m, k)][i]) : 0.0, 3)
             types(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ? cands[(m, k)][i] : nothing, 3)
@@ -801,7 +855,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                 for k in range(1, mt)
                     Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
                     for m in range(k+1, mt)
-                        if cast_before_transfer && dyn(m, k)
+                        if (cast_before_transfer || fuse_demote) && dyn(m, k)
                             s1, s2, s3 = slot(m, k, 1), slot(m, k, 2), slot(m, k, 3)
                             Dagger.@spawn trsm_demote_recheck!('R', uplo, trans, 'N', zone, In(Ac[k, k]),
                                                                InOut(Ac[m, k]), Out(sels[(m, k)]),
