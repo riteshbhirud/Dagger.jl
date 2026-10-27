@@ -1251,7 +1251,20 @@ function _mp_with_tf32(f, on::Bool)
     end
 end
 
-_mp_f64(X::CuArray) = eltype(X) === Float64 ? X : Float64.(X)
+# Shadow-cache budget and release for device copies (see
+# `Dagger._mp_cached_convert`): 25% of the device's memory, at most its free
+# memory. A released copy may still be read by kernels queued on Dagger's
+# stream for its device, so that stream is synchronized before the free.
+Dagger._mp_cache_budget(Y::CuArray) =
+    CUDA.device!(() -> min(CUDA.total_memory() ÷ 4, CUDA.free_memory()), CUDA.device(Y))
+function Dagger._mp_cache_free!(Y::CuArray)
+    dev = CUDA.device(Y)
+    CUDA.device!(dev) do
+        CUDA.synchronize(STREAMS[dev.handle])
+        CUDA.unsafe_free!(Y)
+    end
+    return nothing
+end
 
 function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
                          A::CUDA.StridedCuMatrix{TA}, B::CUDA.StridedCuMatrix{TB},

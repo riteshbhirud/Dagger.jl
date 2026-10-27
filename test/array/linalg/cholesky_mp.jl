@@ -260,6 +260,40 @@ end
         end
     end
 
+    @testset "precision-copy cache is bounded" begin
+        # A budget of three tiles' Float64 copies: the cache must evict (and
+        # stay within the budget) while the results stay identical
+        tile_bytes = bs * bs * sizeof(Float64)
+        C0, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=false)
+        ev0 = Dagger.MP_CACHE_EVICTIONS[]
+        try
+            Dagger.MP_CACHE_BUDGET_OVERRIDE[] = 3 * tile_bytes
+            C1, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=true)
+            @test host_L(C1) == host_L(C0)
+            length(procs()) == 1 && @test Dagger.MP_CACHE_EVICTIONS[] > ev0
+            # Direct use: never more than the budget cached, LRU order
+            Dagger.MP_CACHE_BUDGET_OVERRIDE[] = 2 * sizeof(Float32) * 64
+            xs = [rand(Float16, 8, 8) for _ in 1:4]
+            for x in xs
+                y = Dagger._mp_cached_convert(Float32, x)
+                @test y == Float32.(x)
+                Dagger._mp_cache_release!(Float32, x, y)
+                @test all(<=(2 * sizeof(Float32) * 64), values(Dagger._mp_cache_bytes()))
+            end
+            h0 = Dagger.MP_CACHE_HITS[]
+            y = Dagger._mp_cached_convert(Float32, xs[end])     # most recent: still cached
+            Dagger._mp_cache_release!(Float32, xs[end], y)
+            @test Dagger.MP_CACHE_HITS[] == h0 + 1
+            y = Dagger._mp_cached_convert(Float32, xs[1])       # oldest: evicted
+            Dagger._mp_cache_release!(Float32, xs[1], y)
+            @test Dagger.MP_CACHE_HITS[] == h0 + 1
+        finally
+            Dagger.MP_CACHE_BUDGET_OVERRIDE[] = -1
+            Dagger._mp_cache_clear!()
+        end
+        @test isempty(Dagger._MP_CONV_CACHE)
+    end
+
     @testset "non-SPD input surfaces as PosDefException" begin
         B = copy(A)
         B[200, 200] = -1e6

@@ -280,23 +280,110 @@ function _mp_convert(::Type{T}, X) where T
     _mp_count_conversion!()
     return T.(X)
 end
-const _MP_CONV_CACHE = IdDict{Any,Dict{DataType,Any}}()
+# The cache is bounded per memory space (an LRU): cached bytes stay below
+# `_mp_cache_budget`, by default min(25% of the space's memory, its free
+# headroom), so it cannot run a device out of memory. Evicted copies are
+# released at once with `_mp_cache_free!` (on a GPU, a stream-ordered free on
+# Dagger's per-device stream, after every kernel already queued that reads
+# it), not left to the GC. An entry is evicted only while no caller holds it:
+# a caller holds its copies from the lookup until its kernel is enqueued
+# (`_mp_cache_release!`).
+mutable struct _MPCacheEntry
+    Y::Any
+    bytes::Int
+    tick::Int
+    inuse::Int
+end
+mutable struct _MPSpaceCache
+    entries::IdDict{Any,Dict{DataType,_MPCacheEntry}}
+    bytes::Int
+end
+const _MP_CONV_CACHE = Dict{Any,_MPSpaceCache}()   # memory space => its cache
 const _MP_CONV_LOCK = ReentrantLock()
+const _MP_CACHE_TICK = Ref(0)
+const MP_CACHE_EVICTIONS = Threads.Atomic{Int}(0)
+
+# Byte budget for cached copies in the memory space of `Y`. Host arrays: 25%
+# of system memory, at most the free memory. Device arrays: 0 (no caching)
+# unless the backend defines a budget (CUDAExt does).
+_mp_cache_budget(Y) = 0
+_mp_cache_budget(Y::Array) = min(Int(Sys.total_memory()) ÷ 4, Int(Sys.free_memory()))
+# Release an evicted copy now. Host arrays are left to the GC.
+_mp_cache_free!(Y) = nothing
+# A fixed budget in bytes for every memory space when >= 0 (tests, benchmarks)
+const MP_CACHE_BUDGET_OVERRIDE = Ref{Int}(-1)
+_mp_cache_budget_for(Y) = (o = MP_CACHE_BUDGET_OVERRIDE[]; o >= 0 ? o : _mp_cache_budget(Y))
+
+# A converted copy of `X` in `T`, from the cache if present. The returned copy
+# must be handed back with `_mp_cache_release!` once its use is enqueued.
 function _mp_cached_convert(::Type{T}, X) where T
     eltype(X) === T && return X
+    space = memory_space(X)
     hit = @lock _MP_CONV_LOCK begin
-        d = get(_MP_CONV_CACHE, X, nothing)
-        d === nothing ? nothing : get(d, T, nothing)
+        c = get(_MP_CONV_CACHE, space, nothing)
+        d = c === nothing ? nothing : get(c.entries, X, nothing)
+        e = d === nothing ? nothing : get(d, T, nothing)
+        e === nothing ? nothing : (e.tick = (_MP_CACHE_TICK[] += 1); e.inuse += 1; e.Y)
     end
     if hit !== nothing
         Threads.atomic_add!(MP_CACHE_HITS, 1)
         return hit
     end
     Y = _mp_convert(T, X)
-    @lock _MP_CONV_LOCK get!(Dict{DataType,Any}, _MP_CONV_CACHE, X)[T] = Y
+    nb = sizeof(Y)
+    budget = _mp_cache_budget_for(Y)
+    evicted = Any[]
+    @lock _MP_CONV_LOCK begin
+        c = get!(() -> _MPSpaceCache(IdDict{Any,Dict{DataType,_MPCacheEntry}}(), 0), _MP_CONV_CACHE, space)
+        # Evict least recently used entries nobody holds until the copy fits
+        while c.bytes + nb > budget
+            victim = nothing; vtick = typemax(Int)
+            for (kx, d) in c.entries, (kt, e) in d
+                if e.inuse == 0 && e.tick < vtick
+                    victim = (kx, kt, e); vtick = e.tick
+                end
+            end
+            victim === nothing && break
+            kx, kt, e = victim
+            delete!(c.entries[kx], kt)
+            isempty(c.entries[kx]) && delete!(c.entries, kx)
+            c.bytes -= e.bytes
+            push!(evicted, e.Y)
+        end
+        if c.bytes + nb <= budget
+            get!(Dict{DataType,_MPCacheEntry}, c.entries, X)[T] =
+                _MPCacheEntry(Y, nb, (_MP_CACHE_TICK[] += 1), 1)
+            c.bytes += nb
+        end
+    end
+    Threads.atomic_add!(MP_CACHE_EVICTIONS, length(evicted))
+    foreach(_mp_cache_free!, evicted)
     return Y
 end
-_mp_cache_clear!() = (@lock _MP_CONV_LOCK empty!(_MP_CONV_CACHE); nothing)
+# Hand back a copy obtained from `_mp_cached_convert(T, X)`. Copies that were
+# never cached (no room) are released at once.
+function _mp_cache_release!(::Type{T}, X, Y) where T
+    Y === X && return nothing
+    held = @lock _MP_CONV_LOCK begin
+        c = get(_MP_CONV_CACHE, memory_space(X), nothing)
+        d = c === nothing ? nothing : get(c.entries, X, nothing)
+        e = d === nothing ? nothing : get(d, T, nothing)
+        e !== nothing && e.Y === Y ? (e.inuse -= 1; true) : false
+    end
+    held || _mp_cache_free!(Y)
+    return nothing
+end
+# Bytes currently cached per memory space
+_mp_cache_bytes() = @lock _MP_CONV_LOCK Dict(k => c.bytes for (k, c) in _MP_CONV_CACHE)
+function _mp_cache_clear!()
+    evicted = @lock _MP_CONV_LOCK begin
+        ys = Any[e.Y for c in values(_MP_CONV_CACHE) for d in values(c.entries) for e in values(d)]
+        empty!(_MP_CONV_CACHE)
+        ys
+    end
+    foreach(_mp_cache_free!, evicted)
+    return nothing
+end
 function _mp_cache_clear_everywhere!()
     _mp_cache_clear!()
     for p in procs()
@@ -309,8 +396,14 @@ shadow_cache_default() = get(ENV, "DAGGER_MP_SHADOW_CACHE", "0") == "1"
 # `mp_gemm!` with the cast-up conversion taken from the cache
 function mp_gemm_cached!(transA::Char, transB::Char, alpha, A, B, beta, C, tf32::Bool=false)
     Th = _mp_higher(eltype(A), eltype(B))
-    return mp_gemm!(transA, transB, alpha, _mp_cached_convert(Th, A), _mp_cached_convert(Th, B),
-                    beta, C, tf32)
+    Ah, Bh = _mp_cached_convert(Th, A), _mp_cached_convert(Th, B)
+    try
+        return mp_gemm!(transA, transB, alpha, Ah, Bh, beta, C, tf32)
+    finally
+        # The kernel is enqueued on the device stream; a later eviction's
+        # stream-ordered free runs after it
+        _mp_cache_release!(Th, A, Ah); _mp_cache_release!(Th, B, Bh)
+    end
 end
 
 # `C = beta*C + alpha*P`; with `beta == 0`, `C` is not read (it may be
