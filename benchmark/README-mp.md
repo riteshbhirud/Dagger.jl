@@ -29,7 +29,7 @@ julia benchmark/mp_env_setup.jl ../envs/mp_cpu  cpu
 `jobA_cholesky.sbatch` is self-contained. It creates a worktree pinned at `DAGGER_MP_COMMIT` (`../Dagger.jl-run-<commit>`), builds `../envs/mp_cuda_<commit>` if missing, runs with the pool on, and writes `jobA_cholesky.csv`, `_busy.csv`, `.md` and `_speedup.pdf`/`_wall.pdf` to `<worktree>/benchmark/results/<host>-jobA-<date>/`. Submit from the repository root on Unity:
 
 ```bash
-sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+sbatch -p gpu-highvram,gpu-preempt-highvram --gres=gpu:h100:1 \
   --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD) benchmark/jobA_cholesky.sbatch
 ```
 
@@ -57,7 +57,7 @@ This job reruns Job A's mixed rows after the review fixes:
 Grid: n=32768, tiles 2048 and 4096, all three accuracies. A small smoke run goes first and stops the job if any variant fails.
 
 ```bash
-sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+sbatch -p gpu-highvram,gpu-preempt-highvram --gres=gpu:h100:1 \
   --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD) benchmark/jobA2_cholesky.sbatch
 ```
 
@@ -66,7 +66,7 @@ sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
 `DAGGER_MP_PASSES` (default `1:2:3`) selects passes. For example, rerun only B1's Float64 + Float16 and emulation passes; pass 2 now includes its own `f64` baseline:
 
 ```bash
-sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+sbatch -p gpu-highvram,gpu-preempt-highvram --gres=gpu:h100:1 \
   --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD),DAGGER_MP_PASSES=2:3 benchmark/jobB_gemm.sbatch
 ```
 
@@ -74,10 +74,10 @@ sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
 
 ```bash
 # B1: one GPU, against kernel-only floors (same grid and lattice passes as Job A)
-sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+sbatch -p gpu-highvram,gpu-preempt-highvram --gres=gpu:h100:1 \
   --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD) benchmark/jobB_gemm.sbatch
 # B2: two GPUs, bytes moved between them by element type
-sbatch -p gpu,gpu-preempt --gres=gpu:h100:2 \
+sbatch -p gpu-highvram,gpu-preempt-highvram --gres=gpu:h100:2 \
   --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD),DAGGER_MP_NGPU=2,DAGGER_MP_NS=32768,DAGGER_MP_TILES=1024:2048 \
   benchmark/jobB_gemm.sbatch
 ```

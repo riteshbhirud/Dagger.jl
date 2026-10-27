@@ -6,7 +6,7 @@
 # missing), builds its environment if missing, writes CSV, markdown and
 # figures to <worktree>/benchmark/results/<host>-jobA-<date>/.
 #
-#   sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+#   sbatch -p gpu-highvram,gpu-preempt-highvram --gres=gpu:h100:1 \
 #     --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD) benchmark/jobA2_cholesky.sbatch
 #
 # Grid: n=32768, tiles 2048 and 4096, accuracy 1e-4/1e-6/1e-8 (override with

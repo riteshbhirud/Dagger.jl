@@ -4,10 +4,10 @@
 # missing, CSV + markdown + figures in <worktree>/benchmark/results/<host>-jobB<ngpu>-<date>/.
 #
 #   B1, one GPU, against kernel-only floors:
-#     sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+#     sbatch -p gpu-highvram,gpu-preempt-highvram --gres=gpu:h100:1 \
 #       --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD) benchmark/jobB_gemm.sbatch
 #   B2, two GPUs, bytes moved between them by element type:
-#     sbatch -p gpu,gpu-preempt --gres=gpu:h100:2 \
+#     sbatch -p gpu-highvram,gpu-preempt-highvram --gres=gpu:h100:2 \
 #       --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD),DAGGER_MP_NGPU=2,DAGGER_MP_NS=32768,DAGGER_MP_TILES=1024:2048 \
 #       benchmark/jobB_gemm.sbatch
 #
