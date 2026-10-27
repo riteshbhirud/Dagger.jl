@@ -154,7 +154,8 @@ target `u_high`. Tile `(i, j)` gets the lowest-precision `T` in `lattice` with
     tile_norms[i, j] < u_high * global_norm / (NT * eps(T))
 
 and stays `Float64` when no type qualifies. Diagonal tiles are always
-`Float64`.
+`Float64`, unless `pin_diagonal=false` (for operands such as GEMM's, which
+have no factored diagonal; the tile grid may then be rectangular).
 
 `lattice` may contain `Dagger.TF32`. Precisions are ordered by `eps`, and at
 equal `eps` the type with the wider range ranks higher, so the order is
@@ -172,16 +173,16 @@ tile's entries from overflowing.
 function precision_map(tile_norms::AbstractMatrix{<:Real}, global_norm::Real, u_high::Real;
                        lattice=(Float64, Float32, Float16),
                        NT::Integer=size(tile_norms, 1),
-                       check_range::Bool=true)
+                       check_range::Bool=true, pin_diagonal::Bool=true)
     mt, nt = size(tile_norms)
-    mt == nt || throw(DimensionMismatch("precision_map needs a square tile grid, got $mt×$nt"))
+    pin_diagonal && mt != nt && throw(DimensionMismatch("precision_map needs a square tile grid, got $mt×$nt"))
     u_high > 0 || throw(ArgumentError("u_high must be positive, got $u_high"))
     # Highest precision first, so the last type that passes is the lowest one.
     types = sort!(collect(DataType, lattice); by=_mp_key)
     pmap = Matrix{DataType}(undef, mt, nt)
     for j in 1:nt, i in 1:mt
         T = Float64
-        if i != j
+        if i != j || !pin_diagonal
             norm_ij = tile_norms[i, j]
             for S in types
                 bound = u_high * global_norm / (NT * _mp_eps(S))
@@ -312,12 +313,16 @@ function mp_gemm_cached!(transA::Char, transB::Char, alpha, A, B, beta, C, tf32:
                     beta, C, tf32)
 end
 
+# `C = beta*C + alpha*P`; with `beta == 0`, `C` is not read (it may be
+# uninitialized), as in BLAS
+_mp_accumulate!(C, alpha, P, beta) = (iszero(beta) ? (C .= alpha .* P) : (C .= beta .* C .+ alpha .* P); C)
+
 # `C = beta*C + alpha*op(A)*op(B)`, computed in the higher precision of `A`
 # and `B` (cast-up) and accumulated into `C`, whose own type may be lower.
 function mp_gemm!(transA::Char, transB::Char, alpha, A, B, beta, C, tf32::Bool=false)
     Tc = _mp_compute_type(_mp_higher(eltype(A), eltype(B)))
     P = _mp_op(transA, _mp_tf32(_mp_convert(Tc, A), tf32)) * _mp_op(transB, _mp_tf32(_mp_convert(Tc, B), tf32))
-    C .= beta .* C .+ alpha .* P
+    _mp_accumulate!(C, alpha, P, beta)
     return C
 end
 

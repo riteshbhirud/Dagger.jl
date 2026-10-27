@@ -1265,7 +1265,7 @@ function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
             CUBLAS.gemm!(transA, transB, Float64(alpha), Ah, Bh, Float64(beta), C)
         else
             P = CUBLAS.gemm(transA, transB, Ah, Bh)
-            C .= beta .* C .+ alpha .* P
+            Dagger._mp_accumulate!(C, alpha, P, beta)
         end
     else
         # 16-bit inputs: tensor-core gemmEx with Float32 accumulation.
@@ -1276,7 +1276,7 @@ function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
         _mp_with_tf32(tf32 && Th === Float32) do
             CUBLAS.gemmEx!(transA, transB, 1f0, Ah, Bh, 0f0, P)
         end
-        C .= beta .* C .+ alpha .* P
+        Dagger._mp_accumulate!(C, alpha, P, beta)
     end
     return C
 end
