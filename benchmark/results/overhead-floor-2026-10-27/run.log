@@ -1,0 +1,14 @@
+# ece-gpu001 NVIDIA A100-PCIE-40GB julia=1.12.6 threads=4 CUDA.jl=6.4.2 DAGGER_CUDA_TASK_POOL=1
+# n=16384 tile=2048 (NT=8) accuracy=1.0e-6 reps=7 (median; warmup excluded)
+dagger f64       median 0.2328 s  runs 0.2328/0.2843/0.2850/0.2249/0.2416/0.2100/0.1924  tasks 123
+dagger mp        median 0.3410 s  runs 0.4275/0.3410/0.3370/0.3601/0.3176/0.3629/0.3315  tasks 243
+dagger mp_fused  median 0.3305 s  runs 0.3808/0.3780/0.3589/0.3305/0.3085/0.3013/0.3169  tasks 215
+mixed kernel calls: alloc_shadow=28 demote=28 mp_gemm=56 mp_syrk=28 norm=64 potrf=8 trsm=28
+floor f64        median 0.1318 s  runs 0.1318/0.1317/0.1321/0.1335/0.1315/0.1327/0.1309
+floor mp         median 0.1247 s  runs 0.1247/0.1247/0.1258/0.1243/0.1243/0.1257/0.1258
+floor mp no-acc  median 0.1227 s  runs 0.1233/0.1213/0.1227/0.1231/0.1235/0.1227/0.1217
+
+per-task overhead (Float64 calibration): 821.0 µs
+mp        gap vs f64 +0.1082 s | kernel floor gap -0.0071 s (-7%) | +120 tasks x overhead = +0.0985 s (91%) | unexplained +0.0167 s
+mp_fused  gap vs f64 +0.0977 s | kernel floor gap -0.0071 s (-7%) | +92 tasks x overhead = +0.0755 s (77%) | unexplained +0.0292 s
+wrote mp_overhead_floor.csv

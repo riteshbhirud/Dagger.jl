@@ -1,0 +1,53 @@
+Precompiling packages...
+┌ Warning: attempting to remove probably stale pidfile
+│   path = "/home/rbhirud_umass_edu/.julia/compiled/v1.12/Dagger/0a2f8_HwTjA.ji.pidfile"
+└ @ FileWatching.Pidfile ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/FileWatching/src/pidfile.jl:250
+  98758.0 ms  ✓ Dagger
+   9225.4 ms  ✓ Dagger → SparseArraysExt
+  10172.7 ms  ✓ Dagger → DistributionsExt
+  3 dependencies successfully precompiled in 115 seconds. 100 already precompiled.
+Precompiling packages...
+   6367.0 ms  ✓ Dagger → AbstractFFTsExt
+  1 dependency successfully precompiled in 11 seconds. 104 already precompiled.
+Precompiling packages...
+  12869.3 ms  ✓ Dagger → CUDAExt
+  10890.8 ms  ✓ Dagger → CUDASparseArraysExt
+  2 dependencies successfully precompiled in 30 seconds. 173 already precompiled.
+ERROR: LoadError: ArgumentError: gemmEx does not support Float32=Float64*Float64
+Stacktrace:
+  [1] gemmEx!(transA::Char, transB::Char, alpha::Any, A::StridedCuVecOrMat, B::StridedCuVecOrMat, beta::Any, C::StridedCuVecOrMat; algo::cuBLAS.cublasGemmAlgo_t)
+    @ cuBLAS ~/.julia/packages/cuBLAS/FMi2C/src/wrappers.jl:1273
+  [2] gemmEx!(transA::Char, transB::Char, alpha::Any, A::StridedCuVecOrMat, B::StridedCuVecOrMat, beta::Any, C::StridedCuVecOrMat)
+    @ cuBLAS ~/.julia/packages/cuBLAS/FMi2C/src/wrappers.jl:1256
+  [3] (::var"#gemm_noacc!##0#gemm_noacc!##1"{CuArray{Float32, 2, CUDACore.DeviceMemory}, CuArray{Float64, 2, CUDACore.DeviceMemory}, CuArray{Float64, 2, CUDACore.DeviceMemory}})()
+    @ Main /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/mp_overhead_floor.jl:106
+  [4] _mp_with_tf32(f::var"#gemm_noacc!##0#gemm_noacc!##1"{CuArray{Float32, 2, CUDACore.DeviceMemory}, CuArray{Float64, 2, CUDACore.DeviceMemory}, CuArray{Float64, 2, CUDACore.DeviceMemory}}, on::Bool)
+    @ CUDAExt /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/ext/CUDAExt.jl:1244
+  [5] gemm_noacc!(A::CuArray{Float64, 2, CUDACore.DeviceMemory}, B::CuArray{Float32, 2, CUDACore.DeviceMemory}, tf32::Bool)
+    @ Main /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/mp_overhead_floor.jl:106
+  [6] floor_mp!(T::Matrix{CuArray{Float64, 2, CUDACore.DeviceMemory}}; acc::Bool)
+    @ Main /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/mp_overhead_floor.jl:159
+  [7] floor_mp!
+    @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/mp_overhead_floor.jl:119 [inlined]
+  [8] #main##6
+    @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/mp_overhead_floor.jl:228 [inlined]
+  [9] time_floor(f::var"#main##6#main##7", T0::Matrix{CuArray{Float64, 2, CUDACore.DeviceMemory}})
+    @ Main /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/mp_overhead_floor.jl:168
+ [10] main()
+    @ Main /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/mp_overhead_floor.jl:228
+ [11] top-level scope
+    @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/mp_overhead_floor.jl:258
+ [12] include(mod::Module, _path::String)
+    @ Base ./Base.jl:306
+ [13] exec_options(opts::Base.JLOptions)
+    @ Base ./client.jl:317
+ [14] _start()
+    @ Base ./client.jl:550
+in expression starting at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/mp_overhead_floor.jl:258
+# ece-gpu001 NVIDIA A100-PCIE-40GB julia=1.12.6 threads=4 CUDA.jl=6.4.2 DAGGER_CUDA_TASK_POOL=1
+# n=16384 tile=2048 (NT=8) accuracy=1.0e-6 reps=5 (median; warmup excluded)
+dagger f64       median 0.6931 s  runs 0.5205/0.6931/0.4436/0.9192/0.7797  tasks 123
+dagger mp        median 0.3732 s  runs 0.3732/0.4465/0.3198/0.2945/0.4238  tasks 243
+dagger mp_fused  median 0.3125 s  runs 0.3068/0.3678/0.3052/0.3125/0.3919  tasks 215
+check: fused == unfused bit-identical: true; floor vs Dagger max |ΔL|: Float64 0.0, mixed 0.0; precision maps equal
+mixed kernel calls: alloc_shadow=28 demote=28 mp_gemm=56 mp_syrk=28 norm=64 potrf=8 trsm=28
