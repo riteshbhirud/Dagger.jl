@@ -1,4 +1,4 @@
-# Kernel-only floors for tiled Cholesky on one CUDA GPU: the exact kernel
+# Kernel-only floors on one CUDA GPU, for tiled Cholesky and GEMM: the exact kernel
 # sequence of Dagger's Float64 `_chol!(…, LowerTriangular)` and of
 # `cholesky_mp!` (default options), called in a plain loop on one stream with
 # no Dagger tasks. Same per-tile device arrays, same kernel methods (cuSOLVER
@@ -94,4 +94,54 @@ function time_floor(f, T0, reps)
         dt
     end
     return median(ts), ts, out
+end
+
+# --- GEMM: `C = A * B` as `mul!` and `gemm_mp!` issue it ---------------------
+# Tile grids TA (mt x kt), TB (kt x nt), TC (mt x nt); C tiles are visited in
+# `gemm_dagger!`'s diagonal order with each tile's k sequence unchanged.
+function floor_gemm_f64!(TC, TA, TB)
+    mt, nt = size(TC); kt = size(TA, 2)
+    for d in 0:mt-1, n in 1:nt
+        m = mod(n - 1 + d, mt) + 1
+        for k in 1:kt
+            CUBLAS.gemm!('N', 'N', 1.0, TA[m, k], TB[k, n], k == 1 ? 0.0 : 1.0, TC[m, n])
+        end
+    end
+end
+
+# `gemm_mp!` with default options: batched tile norms, both precision maps,
+# shadows allocated up front, every demotion, then the products with the
+# cast-up rule. Returns (pmapA, pmapB).
+function floor_gemm_mp!(TC, TA, TB, accuracy, lattice)
+    mt, nt = size(TC); kt = size(TA, 2)
+    NT = max(mt, kt, nt)
+    sqA = reshape(Dagger._tiles_norm_sq(vec(TA)...), size(TA))
+    sqB = reshape(Dagger._tiles_norm_sq(vec(TB)...), size(TB))
+    pA = Dagger.precision_map(sqrt.(sqA), sqrt(sum(sqA)), accuracy / 2; lattice, NT, pin_diagonal=false)
+    pB = Dagger.precision_map(sqrt.(sqB), sqrt(sum(sqB)), accuracy / 2; lattice, NT, pin_diagonal=false)
+    use_shadow(p, other) = p !== Float64 && Dagger._mp_key(p) <= Dagger._mp_key(other)
+    usedA, usedB = Set{Tuple{Int,Int}}(), Set{Tuple{Int,Int}}()
+    for m in 1:mt, n in 1:nt, k in 1:kt
+        use_shadow(pA[m, k], pB[k, n]) && push!(usedA, (m, k))
+        use_shadow(pB[k, n], pA[m, k]) && push!(usedB, (k, n))
+    end
+    shA = Dict(ij => Dagger._mp_alloc_shadow(pA[ij...], TA[ij...]) for ij in usedA)
+    shB = Dict(ij => Dagger._mp_alloc_shadow(pB[ij...], TB[ij...]) for ij in usedB)
+    foreach(((ij, s),) -> Dagger.demote!(s, TA[ij...]), shA)
+    foreach(((ij, s),) -> Dagger.demote!(s, TB[ij...]), shB)
+    for d in 0:mt-1, n in 1:nt
+        m = mod(n - 1 + d, mt) + 1
+        for k in 1:kt
+            beta = k == 1 ? 0.0 : 1.0
+            a, pa = use_shadow(pA[m, k], pB[k, n]) ? (shA[(m, k)], pA[m, k]) : (TA[m, k], Float64)
+            b, pb = use_shadow(pB[k, n], pA[m, k]) ? (shB[(k, n)], pB[k, n]) : (TB[k, n], Float64)
+            if pa === Float64 && pb === Float64
+                CUBLAS.gemm!('N', 'N', 1.0, a, b, beta, TC[m, n])
+            else
+                Dagger.mp_gemm!('N', 'N', 1.0, a, b, beta, TC[m, n], pa === Dagger.TF32 && pb === Dagger.TF32)
+            end
+        end
+    end
+    foreach(CUDA.unsafe_free!, values(shA)); foreach(CUDA.unsafe_free!, values(shB))
+    return pA, pB
 end

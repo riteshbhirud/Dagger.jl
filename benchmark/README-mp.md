@@ -47,6 +47,29 @@ sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
   - each row's speedup over Float64 next to its floor's, and the share of the floor's speedup Dagger achieves;
   - speedup at matched residual, against the fastest uniform-precision run whose residual is no worse.
 
+## Job B: H100 tiled GEMM (`Dagger.gemm_mp!`)
+
+`jobB_gemm.sbatch` is self-contained in the same way as Job A, with results in `<worktree>/benchmark/results/<host>-jobB<ngpu>-<date>/`.
+
+```bash
+# B1: one GPU, against kernel-only floors (same grid and lattice passes as Job A)
+sbatch -p gpu,gpu-preempt --gres=gpu:h100:1 \
+  --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD) benchmark/jobB_gemm.sbatch
+# B2: two GPUs, bytes moved between them by element type
+sbatch -p gpu,gpu-preempt --gres=gpu:h100:2 \
+  --export=ALL,DAGGER_MP_COMMIT=$(git rev-parse HEAD),DAGGER_MP_NGPU=2,DAGGER_MP_NS=32768,DAGGER_MP_TILES=1024:2048 \
+  benchmark/jobB_gemm.sbatch
+```
+
+- **Variants:**
+  - f64 and f32: Dagger's `mul!`.
+  - mp: `gemm_mp!` with defaults.
+  - mp_cbt: every demoted operand read from its shadow (cast-before-transfer). GEMM never updates its operands, so this is the counterpart of the static layout.
+  - mp_cache: adds the precision-copy cache.
+  - f64_emulated: B1 only.
+  - There is no recheck variant, because GEMM has no factor to re-check.
+- **B2** records Datadeps' GPU-to-GPU bytes per element type (`gpu_gpu_by_type_MiB`). It has no floor column, since the floor is single-GPU.
+
 ## H100 (CUDA)
 
 Replace `<partition>` (and add `--account=...`) for your site:
