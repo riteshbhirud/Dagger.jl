@@ -1,15 +1,25 @@
-# Squared Frobenius norm of every tile, one task per tile, in the shape of `A.chunks`.
-# Squared Frobenius norm of every tile, shaped like `A.chunks`. One task per
-# processor holding tiles, not one per tile: each task launches its tiles'
-# reductions back to back and synchronizes once (`_tiles_norm_sq`).
+# Squared Frobenius norm of every tile, shaped like `A.chunks`. Tiles held by
+# a compute processor are reduced with one task per processor, not one per
+# tile: each task launches its tiles' reductions back to back and
+# synchronizes once (`_tiles_norm_sq`). Tiles no compute processor holds
+# (e.g. those of `view(A, Blocks(...))`, owned by `OSProc`) get one unscoped
+# task each, placed by the scheduler: an `ExactScope` of a non-compute
+# processor has nothing to run on.
 function _tile_norms_sq(A::DArray{T,N}) where {T,N}
     chunks = map(c -> c isa DTask ? fetch(c; raw=true) : c, A.chunks)
     groups = Dict{Processor,Vector{Int}}()
+    tasks = Pair{Vector{Int},DTask}[]
     for i in eachindex(chunks)
-        push!(get!(Vector{Int}, groups, chunks[i].processor), i)
+        c = chunks[i]
+        if c isa Chunk && !(c.processor isa OSProc)
+            push!(get!(Vector{Int}, groups, c.processor), i)
+        else
+            push!(tasks, [i] => spawn(_tiles_norm_sq, c))
+        end
     end
-    tasks = [idx => spawn(_tiles_norm_sq, Options(; scope=ExactScope(proc)), chunks[idx]...)
-             for (proc, idx) in groups]
+    for (proc, idx) in groups
+        push!(tasks, idx => spawn(_tiles_norm_sq, Options(; scope=ExactScope(proc)), chunks[idx]...))
+    end
     sq = Array{real(T),N}(undef, size(chunks))
     for (idx, t) in tasks
         sq[idx] = fetch(t)::Vector{real(T)}

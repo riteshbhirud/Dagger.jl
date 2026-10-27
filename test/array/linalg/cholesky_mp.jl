@@ -42,6 +42,18 @@ end
     end
 end
 
+# Tiles not held by a compute processor (views own their tiles through
+# `OSProc`) must still reduce: `norm` and `isapprox` go through the same path
+@testset "norm of DArrays not built by tasks" begin
+    X = rand(64, 64)
+    @test norm(view(X, Blocks(16, 16))) ≈ norm(X)
+    @test view(X, Blocks(16, 16)) ≈ X
+    @test norm(distribute(X, Blocks(16, 16))) ≈ norm(X)
+    gnorm, tnorms = Dagger.tile_frobenius_norms(view(X, Blocks(16, 16)))
+    @test gnorm ≈ norm(X)
+    @test tnorms[2, 3] ≈ norm(X[17:32, 33:48])
+end
+
 @testset "precision_map" begin
     # Bounds for global_norm=1, u_high=1e-8, NT=3:
     #   Float32: 1e-8 / (3 * eps(Float32)) ≈ 2.796e-2
