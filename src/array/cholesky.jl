@@ -351,8 +351,29 @@ end
 cast_before_transfer_default() = get(ENV, "DAGGER_MP_CAST_BEFORE_TRANSFER", "0") == "1"
 # Whether `cholesky_mp!` runs each demotion inside the `trsm` task that
 # produces the tile (`trsm_demote!`), one task instead of two, without the
-# cast-up change of cast-before-transfer. The results are bit-identical.
-fuse_demote_default() = get(ENV, "DAGGER_MP_FUSE_DEMOTE", "0") == "1"
+# cast-up change of cast-before-transfer. The results are bit-identical, so
+# it is on unless `DAGGER_MP_FUSE_DEMOTE=0`.
+fuse_demote_default() = get(ENV, "DAGGER_MP_FUSE_DEMOTE", "1") == "1"
+
+# Allocate a shadow of type `T` next to each tile in `reqs` (pairs of the
+# tile's Chunk and `T`), outside the task graph: one call per worker holding
+# tiles, none to self (AGENTS.md lesson 27). The shadows come back as Chunks,
+# which Datadeps tracks like any other argument.
+function _mp_alloc_shadows(reqs::Vector{Tuple{Chunk,DataType}})
+    out = Vector{Chunk}(undef, length(reqs))
+    byworker = Dict{Int,Vector{Int}}()
+    for (i, (c, _)) in enumerate(reqs)
+        push!(get!(Vector{Int}, byworker, root_worker_id(c.handle)), i)
+    end
+    for (w, idx) in byworker
+        out[idx] = w == myid() ? _mp_alloc_shadows_local(reqs[idx]) :
+                                 remotecall_fetch(_mp_alloc_shadows_local, w, reqs[idx])
+    end
+    return out
+end
+_mp_alloc_shadows_local(reqs) =
+    Chunk[with_context(() -> tochunk(_mp_alloc_shadow(T, poolget(c.handle)), c.processor), c.processor)
+          for (c, T) in reqs]
 
 # `trsm` followed by the demotion of its result, as one task, so the
 # conversion runs on the device that produced the Float64 tile and only the
@@ -421,10 +442,11 @@ instead of converting again. `Dagger.MP_CONVERSIONS` and
 `Dagger.MP_CACHE_HITS` count conversions performed and avoided on each
 process.
 
-With `fuse_demote=true` (default from `DAGGER_MP_FUSE_DEMOTE=1`), each
+With `fuse_demote=true` (the default; `DAGGER_MP_FUSE_DEMOTE=0` turns it off), each
 demotion runs inside the `trsm` task that produces the tile, one task instead
 of two. Unlike `cast_before_transfer`, the cast-up rule is unchanged, so the
-result is bit-identical to the unfused one. Ignored with `recheck_on_factor`.
+result is bit-identical to the unfused one. It is on by default; set
+`DAGGER_MP_FUSE_DEMOTE=0` to turn it off. Ignored with `recheck_on_factor`.
 
 The third return value is `(; promotions, runtime_map)`. `promotions` counts
 tiles whose runtime type differs from `pmap`, and `runtime_map` has the types
@@ -491,12 +513,11 @@ function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice,
                     use_shadow(n, k, planned(m, k)) && push!(used, (n, k))
                 end
             end
-            shadow = Dict{Tuple{Int,Int},DTask}()
-            for k in 1:nt, m in (k+1):mt
-                if (m, k) in used
-                    shadow[(m, k)] = Dagger.@spawn _mp_alloc_shadow(planned(m, k), Ac[m, k])
-                end
-            end
+            # Preallocated in one pass, so no allocation tasks enter the graph
+            keys_used = [(m, k) for k in 1:nt for m in (k+1):mt if (m, k) in used]
+            chunk_of(x) = x isa DTask ? fetch(x; raw=true)::Chunk : x::Chunk
+            shadow = Dict(zip(keys_used, _mp_alloc_shadows(
+                Tuple{Chunk,DataType}[(chunk_of(Ac[m, k]), planned(m, k)) for (m, k) in keys_used])))
             src(m, k, other) = use_shadow(m, k, other) ? (shadow[(m, k)], planned(m, k)) : (Ac[m, k], T)
             gemm_f = shadow_cache ? mp_gemm_cached! : mp_gemm!
 
