@@ -1,8 +1,26 @@
 # Squared Frobenius norm of every tile, one task per tile, in the shape of `A.chunks`.
+# Squared Frobenius norm of every tile, shaped like `A.chunks`. One task per
+# processor holding tiles, not one per tile: each task launches its tiles'
+# reductions back to back and synchronizes once (`_tiles_norm_sq`).
 function _tile_norms_sq(A::DArray{T,N}) where {T,N}
-    Ac = A.chunks
-    norms = [Dagger.@spawn mapreduce(LinearAlgebra.norm_sqr, +, chunk) for chunk in Ac]::Array{DTask,N}
-    return map(norm->fetch(norm)::real(T), norms)
+    chunks = map(c -> c isa DTask ? fetch(c; raw=true) : c, A.chunks)
+    groups = Dict{Processor,Vector{Int}}()
+    for i in eachindex(chunks)
+        push!(get!(Vector{Int}, groups, chunks[i].processor), i)
+    end
+    tasks = [idx => spawn(_tiles_norm_sq, Options(; scope=ExactScope(proc)), chunks[idx]...)
+             for (proc, idx) in groups]
+    sq = Array{real(T),N}(undef, size(chunks))
+    for (idx, t) in tasks
+        sq[idx] = fetch(t)::Vector{real(T)}
+    end
+    return sq
+end
+# Each reduction keeps its result on the tile's device (`dims` over every
+# dimension), so a GPU task synchronizes once, when the results are gathered.
+function _tiles_norm_sq(tiles...)
+    parts = [vec(mapreduce(LinearAlgebra.norm_sqr, +, t; dims=ntuple(identity, ndims(t)))) for t in tiles]
+    return Vector{real(eltype(first(tiles)))}(collect(reduce(vcat, parts)))
 end
 function LinearAlgebra.norm2(A::DArray{T,N}) where {T,N}
     zeroRT = zero(real(T))
