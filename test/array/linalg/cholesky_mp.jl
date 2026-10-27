@@ -238,6 +238,16 @@ end
         end
     end
 
+    @testset "fused demotion is bit-identical" begin
+        # Same kernels and inputs, one task instead of two
+        for acc in (1e-4, 1e-8)
+            C0, p0 = Dagger.cholesky_mp!(copy(DA); accuracy=acc, fuse_demote=false)
+            C1, p1 = Dagger.cholesky_mp!(copy(DA); accuracy=acc, fuse_demote=true)
+            @test p1 == p0
+            @test host_L(C1) == host_L(C0)
+        end
+    end
+
     @testset "non-SPD input surfaces as PosDefException" begin
         B = copy(A)
         B[200, 200] = -1e6

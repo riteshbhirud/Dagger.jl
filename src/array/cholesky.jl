@@ -349,6 +349,10 @@ end
 # Whether `cholesky_mp!` casts tiles before they move between memory spaces;
 # read per call so tests and benchmarks can toggle it.
 cast_before_transfer_default() = get(ENV, "DAGGER_MP_CAST_BEFORE_TRANSFER", "0") == "1"
+# Whether `cholesky_mp!` runs each demotion inside the `trsm` task that
+# produces the tile (`trsm_demote!`), one task instead of two, without the
+# cast-up change of cast-before-transfer. The results are bit-identical.
+fuse_demote_default() = get(ENV, "DAGGER_MP_FUSE_DEMOTE", "0") == "1"
 
 # `trsm` followed by the demotion of its result, as one task, so the
 # conversion runs on the device that produced the Float64 tile and only the
@@ -417,6 +421,11 @@ instead of converting again. `Dagger.MP_CONVERSIONS` and
 `Dagger.MP_CACHE_HITS` count conversions performed and avoided on each
 process.
 
+With `fuse_demote=true` (default from `DAGGER_MP_FUSE_DEMOTE=1`), each
+demotion runs inside the `trsm` task that produces the tile, one task instead
+of two. Unlike `cast_before_transfer`, the cast-up rule is unchanged, so the
+result is bit-identical to the unfused one. Ignored with `recheck_on_factor`.
+
 The third return value is `(; promotions, runtime_map)`. `promotions` counts
 tiles whose runtime type differs from `pmap`, and `runtime_map` has the types
 actually used (equal to `pmap` without the recheck).
@@ -425,7 +434,8 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                       lattice=(Float64, Float32, Float16),
                       recheck_on_factor::Bool=false,
                       cast_before_transfer::Bool=cast_before_transfer_default(),
-                      shadow_cache::Bool=shadow_cache_default())
+                      shadow_cache::Bool=shadow_cache_default(),
+                      fuse_demote::Bool=fuse_demote_default())
     if recheck_on_factor
         try
             return _cholesky_mp_recheck!(A; accuracy, lattice, cast_before_transfer, shadow_cache)
@@ -434,14 +444,14 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
         end
     end
     shadow_cache && return try
-        _cholesky_mp!(A, accuracy, lattice, cast_before_transfer, true)
+        _cholesky_mp!(A, accuracy, lattice, cast_before_transfer, true, fuse_demote)
     finally
         _mp_cache_clear_everywhere!()
     end
-    return _cholesky_mp!(A, accuracy, lattice, cast_before_transfer, false)
+    return _cholesky_mp!(A, accuracy, lattice, cast_before_transfer, false, fuse_demote)
 end
 function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice,
-                       cast_before_transfer::Bool, shadow_cache::Bool)
+                       cast_before_transfer::Bool, shadow_cache::Bool, fuse_demote::Bool=false)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -494,7 +504,7 @@ function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice,
                 for k in range(1, mt)
                     Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
                     for m in range(k+1, mt)
-                        if cast_before_transfer && haskey(shadow, (m, k))
+                        if (cast_before_transfer || fuse_demote) && haskey(shadow, (m, k))
                             Dagger.@spawn trsm_demote!('R', uplo, trans, 'N', zone, In(Ac[k, k]),
                                                        InOut(Ac[m, k]), Out(shadow[(m, k)]))
                         else
