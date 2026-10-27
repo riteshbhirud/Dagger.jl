@@ -1,0 +1,8 @@
+Precompiling packages...
+  56545.1 ms  ✓ Dagger
+   6905.6 ms  ✓ Dagger → DistributionsExt
+   7181.4 ms  ✓ Dagger → SparseArraysExt
+  3 dependencies successfully precompiled in 71 seconds. 100 already precompiled.
+Test Summary: | Pass  Broken  Total     Time
+cholesky_mp   |  196       1    197  1m13.1s
+tests_exit=0

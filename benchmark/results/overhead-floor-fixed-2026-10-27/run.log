@@ -1,0 +1,23 @@
+Precompiling packages...
+   7380.6 ms  ✓ Dagger → AbstractFFTsExt
+  1 dependency successfully precompiled in 11 seconds. 104 already precompiled.
+Precompiling packages...
+  14940.4 ms  ✓ Dagger → CUDAExt
+  11328.1 ms  ✓ Dagger → CUDASparseArraysExt
+  2 dependencies successfully precompiled in 32 seconds. 173 already precompiled.
+# ece-gpu001 NVIDIA A100-PCIE-40GB julia=1.12.6 threads=4 CUDA.jl=6.4.2 DAGGER_CUDA_TASK_POOL=1
+# n=16384 tile=2048 (NT=8) accuracy=1.0e-6 reps=7 (median; warmup excluded)
+dagger f64       median 0.2462 s  runs 0.1996/0.2462/0.2193/0.2282/0.2567/0.2766/0.2888  tasks 123
+dagger mp        median 0.2368 s  runs 0.2575/0.2170/0.2358/0.2610/0.2487/0.2093/0.2368  tasks 152
+dagger mp_fused  median 0.2605 s  runs 0.2605/0.2174/0.2194/0.2196/0.2727/0.2928/0.2668  tasks 124
+check: fused == unfused bit-identical: true; floor vs Dagger max |ΔL|: Float64 0.0, mixed 0.0; precision maps equal
+mixed kernel calls: alloc_shadow=28 demote=28 mp_gemm=56 mp_syrk=28 norm=1 potrf=8 trsm=28
+floor f64        median 0.1317 s  runs 0.1325/0.1316/0.1317/0.1315/0.1315/0.1335/0.1326
+floor mp         median 0.1231 s  runs 0.1234/0.1204/0.1231/0.1231/0.1206/0.1223/0.1233
+floor mp no-acc  median 0.1202 s  runs 0.1201/0.1188/0.1213/0.1202/0.1216/0.1196/0.1219
+
+per-task overhead (Float64 calibration): 930.9 µs
+mp        gap vs f64 -0.0094 s | kernel floor gap -0.0086 s (91%) | +29 tasks x overhead = +0.0270 s (-286%) | unexplained -0.0278 s
+mp_fused  gap vs f64 +0.0143 s | kernel floor gap -0.0086 s (-60%) | +1 tasks x overhead = +0.0009 s (7%) | unexplained +0.0219 s
+wrote mp_overhead_floor.csv
+run_exit=0

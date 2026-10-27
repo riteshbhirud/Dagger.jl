@@ -2,7 +2,8 @@
 #
 # One A100, n=16384, tile 2048, accuracy 1e-6 (env-overridable). Measures:
 #   1. Dagger wall time: Float64 (`_chol!`), mixed (`cholesky_mp!`), and mixed
-#      with the demotion fused into its trsm task (`fuse_demote=true`)
+#      with the demotion fused into its trsm task (`fuse_demote=true`, the
+#      default since the task-count fixes; `mp` here passes `false`)
 #   2. kernel-only floors: the exact kernel sequence of each, with no Dagger
 #      tasks. The same per-tile device arrays and the same kernel methods
 #      (cuSOLVER potrf, cuBLAS trsm/syrk/gemm, CUDAExt's `Dagger.mp_*!`),
@@ -123,7 +124,8 @@ function floor_mp!(T; acc::Bool=true)
     nt = size(T, 1)
     counts = Dict{Symbol,Int}()
     tick(s) = (counts[s] = get(counts, s, 0) + 1)
-    sq = [(tick(:norm); mapreduce(LinearAlgebra.norm_sqr, +, t)) for t in T]
+    # The tile norms as `cholesky_mp!` computes them: one batched call
+    tick(:norm); sq = reshape(Dagger._tiles_norm_sq(vec(T)...), size(T))
     pmap = Dagger.precision_map(sqrt.(sq), sqrt(sum(sq)), ACC; lattice=LATTICE)
     planned(m, k) = m > k ? pmap[m, k] : Float64
     use_shadow(m, k, other) = (p = planned(m, k); p !== Float64 && Dagger._mp_key(p) <= Dagger._mp_key(other))
