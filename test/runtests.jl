@@ -50,6 +50,7 @@ tests = [
     ("Array - LinearAlgebra - Matmul (Finch, quick)", "array/linalg/matmul_finch.jl"),
     ("Array - LinearAlgebra - Cholesky", "array/linalg/cholesky.jl"),
     ("Array - LinearAlgebra - Mixed-Precision Cholesky", "array/linalg/cholesky_mp.jl"),
+    ("Array - LinearAlgebra - Mixed-Precision GEMM", "array/linalg/gemm_mp.jl"),
     ("Array - LinearAlgebra - LU", "array/linalg/lu.jl"),
     ("Array - LinearAlgebra - Solve", "array/linalg/solve.jl"),
     ("Array - LinearAlgebra - QR", "array/linalg/qr.jl"),
