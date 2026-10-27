@@ -294,6 +294,26 @@ end
         @test isempty(Dagger._MP_CONV_CACHE)
     end
 
+    @testset "GPU lattice: Float64, BFloat16, Float16" begin
+        lat = (Float64, Core.BFloat16, Float16)
+        # The CPU default keeps Float32
+        @test Dagger._mp_default_lattice(DA) == (Float64, Float32, Float16)
+        # Pair rule: only two different 16-bit types, within Float16's range
+        @test Dagger._mp_pair16(Core.BFloat16, Float16, 1.0, 1.0)
+        @test !Dagger._mp_pair16(Float16, Float16, 1.0, 1.0)
+        @test !Dagger._mp_pair16(Float32, Float16, 1.0, 1.0)
+        @test !Dagger._mp_pair16(Core.BFloat16, Float16, 1e5, 1.0)
+        for acc in (1e-4, 1e-6, 1e-8)
+            C, pmap = Dagger.cholesky_mp!(copy(DA); accuracy=acc, lattice=lat)
+            L = host_L(C)
+            @test norm(A - L * L') / norm(A) <= RESIDUAL_C * acc
+        end
+        C, pmap = Dagger.cholesky_mp!(copy(DA); accuracy=1e-300, lattice=lat)
+        @test all(==(Float64), pmap)
+        L_ref, _ = LinearAlgebra._chol!(copy(DA), LowerTriangular)
+        @test host_L(C) ≈ tril(collect(parent(L_ref)))
+    end
+
     @testset "non-SPD input surfaces as PosDefException" begin
         B = copy(A)
         B[200, 200] = -1e6

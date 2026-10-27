@@ -256,6 +256,27 @@ function mp_syrk!(uplo::Char, trans::Char, alpha, A, beta, C, tf32::Bool=false)
     return _mp_tri_update!(C, P, alpha, beta, uplo)
 end
 
+# Two 16-bit inputs of different types (BFloat16 and Float16) are computed at
+# Float16, the higher one, with Float32 accumulation, instead of in Float64
+# from the lower one's original. Converting the BFloat16 tile to Float16 is
+# exact unless it leaves Float16's range, so it is done only when both tiles'
+# norms are below floatmax(Float16)/4. (The norms are A's; the L tiles the
+# update reads measured within 1.3x of them, see benchmark/review.md.)
+_mp_is16(T) = T !== TF32 && T !== Float64 && sizeof(_mp_storage(T)) == 2
+_mp_pair16(p, q, np::Real, nq::Real) =
+    p !== q && _mp_is16(p) && _mp_is16(q) && max(np, nq) < _mp_floatmax(Float16) / 4
+
+# Default lattice for tiles on `proc`. GPUs whose FP64 runs on tensor cores
+# (A100, H100) override this without Float32 (see CUDAExt): there Float32
+# GEMMs run on CUDA cores, slower than Float64's, and Float32 tiles caused
+# every accuracy miss of the dynamic path (benchmark/review.md, S1/S3).
+_mp_default_lattice(proc) = (Float64, Float32, Float16)
+function _mp_default_lattice(A::DArray)
+    c = first(A.chunks)
+    c = c isa DTask ? fetch(c; raw=true) : c
+    return c isa Chunk ? _mp_default_lattice(c.processor) : _mp_default_lattice(OSProc())
+end
+
 # The higher of two precisions (see `_mp_key`). Unlike `promote_type`, this is
 # defined for Float16 and BFloat16, and for the `TF32` marker.
 _mp_higher(::Type{A}, ::Type{B}) where {A,B} = _mp_key(A) <= _mp_key(B) ? A : B
@@ -551,7 +572,7 @@ tiles whose runtime type differs from `pmap`, and `runtime_map` has the types
 actually used (equal to `pmap` without the recheck).
 """
 function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
-                      lattice=(Float64, Float32, Float16),
+                      lattice=_mp_default_lattice(A),
                       recheck_on_factor::Bool=false,
                       cast_before_transfer::Bool=cast_before_transfer_default(),
                       shadow_cache::Bool=shadow_cache_default(),
@@ -594,21 +615,25 @@ function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice,
             # Planned precision of tile (m, k) of the strict lower triangle.
             planned(m, k) = m > k ? pmap[m, k] : T
             # Whether an update reads input (m, k) from its shadow when its other
-            # input has precision `other`. Cast-up: if `other` is higher, the
-            # Float64 original of (m, k) is read instead.
+            # input is tile (i, j). Cast-up: if the other input's precision is
+            # higher, the Float64 original of (m, k) is read instead, except
+            # for two 16-bit inputs of different types, which both read their
+            # shadows and compute at the higher one (`_mp_pair16`).
             # (With cast-before-transfer, a demoted input is always read from
             # its shadow, and the kernel casts it up.)
-            use_shadow(m, k, other) =
-                (p = planned(m, k); p !== T && (cast_before_transfer || _mp_key(p) <= _mp_key(other)))
+            use_shadow(m, k, i, j) =
+                (p = planned(m, k); q = planned(i, j);
+                 p !== T && (cast_before_transfer || _mp_key(p) <= _mp_key(q) ||
+                             _mp_pair16(p, q, tile_norms[m, k], tile_norms[i, j])))
 
             # Allocate (and later write) a shadow only for tiles some update
             # actually reads through it.
             used = Set{Tuple{Int,Int}}()
             for k in 1:mt, n in (k+1):nt
-                use_shadow(n, k, planned(n, k)) && push!(used, (n, k))
+                use_shadow(n, k, n, k) && push!(used, (n, k))
                 for m in (n+1):mt
-                    use_shadow(m, k, planned(n, k)) && push!(used, (m, k))
-                    use_shadow(n, k, planned(m, k)) && push!(used, (n, k))
+                    use_shadow(m, k, n, k) && push!(used, (m, k))
+                    use_shadow(n, k, m, k) && push!(used, (n, k))
                 end
             end
             # Preallocated in one pass, so no allocation tasks enter the graph
@@ -616,7 +641,7 @@ function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice,
             chunk_of(x) = x isa DTask ? fetch(x; raw=true)::Chunk : x::Chunk
             shadow = Dict(zip(keys_used, _mp_alloc_shadows(
                 Tuple{Chunk,DataType}[(chunk_of(Ac[m, k]), planned(m, k)) for (m, k) in keys_used])))
-            src(m, k, other) = use_shadow(m, k, other) ? (shadow[(m, k)], planned(m, k)) : (Ac[m, k], T)
+            src(m, k, i, j) = use_shadow(m, k, i, j) ? (shadow[(m, k)], planned(m, k)) : (Ac[m, k], T)
             gemm_f = shadow_cache ? mp_gemm_cached! : mp_gemm!
 
             Dagger.spawn_datadeps() do
@@ -634,15 +659,15 @@ function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice,
                         end
                     end
                     for n in range(k+1, nt)
-                        a, pa = src(n, k, planned(n, k))
+                        a, pa = src(n, k, n, k)
                         if pa === T
                             Dagger.@spawn BLAS.syrk!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]))
                         else
                             Dagger.@spawn mp_syrk!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]), pa === TF32)
                         end
                         for m in range(n+1, mt)
-                            a, pa = src(m, k, planned(n, k))
-                            b, pb = src(n, k, planned(m, k))
+                            a, pa = src(m, k, n, k)
+                            b, pb = src(n, k, m, k)
                             if pa === T && pb === T
                                 Dagger.@spawn BLAS.gemm!('N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]))
                             else
@@ -834,7 +859,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
 end
 
 """
-    cholesky_mp_static!(A::DArray{Float64,2}; accuracy, lattice=(Float64, Float32, Float16))
+    cholesky_mp_static!(A::DArray{Float64,2}; accuracy, lattice=Dagger._mp_default_lattice(A))
         -> (C::Cholesky, pmap::Matrix{DataType})
 
 Baseline for [`cholesky_mp!`](@ref): the static, offline layout used by tile
@@ -852,7 +877,7 @@ The tiles are converted back to Float64 at the end, so the factor is returned
 as a Float64 DArray like `cholesky_mp!`'s.
 """
 function cholesky_mp_static!(A::DArray{Float64,2}; accuracy::Float64,
-                             lattice=(Float64, Float32, Float16))
+                             lattice=_mp_default_lattice(A))
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)

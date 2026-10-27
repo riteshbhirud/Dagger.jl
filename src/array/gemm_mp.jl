@@ -4,7 +4,7 @@
 
 """
     gemm_mp!(C::DArray{Float64,2}, A::DArray{Float64,2}, B::DArray{Float64,2};
-             accuracy, lattice=(Float64, Float32, Float16),
+             accuracy, lattice=Dagger._mp_default_lattice(A),
              cast_before_transfer=cast_before_transfer_default(),
              shadow_cache=shadow_cache_default()) -> (C, pmapA, pmapB)
 
@@ -33,7 +33,7 @@ tile's `k` sequence unchanged, so with nothing demoted the result is
 bit-identical to `mul!(C, A, B)`.
 """
 function gemm_mp!(C::DArray{Float64,2}, A::DArray{Float64,2}, B::DArray{Float64,2};
-                  accuracy::Float64, lattice=(Float64, Float32, Float16),
+                  accuracy::Float64, lattice=_mp_default_lattice(A),
                   cast_before_transfer::Bool=cast_before_transfer_default(),
                   shadow_cache::Bool=shadow_cache_default())
     try
@@ -62,12 +62,15 @@ function _gemm_mp!(C, A, B, accuracy, lattice, cast_before_transfer, shadow_cach
 
     # Whether a product reads X's shadow when its other input has precision
     # `other` (see `use_shadow` in `_cholesky_mp!`)
-    use_shadow(p, other) = p !== T && (cast_before_transfer || _mp_key(p) <= _mp_key(other))
+    # (np, nq: the two tiles' norms, for the 16-bit pair rule `_mp_pair16`)
+    use_shadow(p, other, np, nq) =
+        p !== T && (cast_before_transfer || _mp_key(p) <= _mp_key(other) || _mp_pair16(p, other, np, nq))
+    tnA, tnB = sqrt.(nA), sqrt.(nB)
     usedA, usedB = Set{Tuple{Int,Int}}(), Set{Tuple{Int,Int}}()
     for m in 1:Cmt, n in 1:Cnt, k in 1:Ant
         pa, pb = pmapA[m, k], pmapB[k, n]
-        use_shadow(pa, pb) && push!(usedA, (m, k))
-        use_shadow(pb, pa) && push!(usedB, (k, n))
+        use_shadow(pa, pb, tnA[m, k], tnB[k, n]) && push!(usedA, (m, k))
+        use_shadow(pb, pa, tnB[k, n], tnA[m, k]) && push!(usedB, (k, n))
     end
     chunk_of(x) = x isa DTask ? fetch(x; raw=true)::Chunk : x::Chunk
     keysA, keysB = collect(usedA), collect(usedB)
@@ -76,8 +79,8 @@ function _gemm_mp!(C, A, B, accuracy, lattice, cast_before_transfer, shadow_cach
         [(chunk_of(Bc[kn...]), pmapB[kn...]) for kn in keysB]])
     shA = Dict(zip(keysA, shadows[1:length(keysA)]))
     shB = Dict(zip(keysB, shadows[length(keysA)+1:end]))
-    srcA(m, k, other) = use_shadow(pmapA[m, k], other) ? (shA[(m, k)], pmapA[m, k]) : (Ac[m, k], T)
-    srcB(k, n, other) = use_shadow(pmapB[k, n], other) ? (shB[(k, n)], pmapB[k, n]) : (Bc[k, n], T)
+    srcA(m, k, n) = use_shadow(pmapA[m, k], pmapB[k, n], tnA[m, k], tnB[k, n]) ? (shA[(m, k)], pmapA[m, k]) : (Ac[m, k], T)
+    srcB(k, n, m) = use_shadow(pmapB[k, n], pmapA[m, k], tnB[k, n], tnA[m, k]) ? (shB[(k, n)], pmapB[k, n]) : (Bc[k, n], T)
     gemm_f = shadow_cache ? mp_gemm_cached! : mp_gemm!
 
     # Demotions, grouped by the processor holding the source tiles
@@ -95,8 +98,8 @@ function _gemm_mp!(C, A, B, accuracy, lattice, cast_before_transfer, shadow_cach
             m = mod(n - 1 + d, Cmt) + 1
             for k in 1:Ant
                 beta = k == 1 ? zero(T) : one(T)
-                a, pa = srcA(m, k, pmapB[k, n])
-                b, pb = srcB(k, n, pmapA[m, k])
+                a, pa = srcA(m, k, n)
+                b, pb = srcB(k, n, m)
                 if pa === T && pb === T
                     Dagger.@spawn matmatmul!(InOut(Cc[m, n]), 'N', 'N', In(a), In(b), one(T), beta)
                 else

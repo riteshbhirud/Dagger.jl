@@ -1251,6 +1251,22 @@ function _mp_with_tf32(f, on::Bool)
     end
 end
 
+# Default mixed-precision lattice on this GPU. On A100 (sm_80) and H100
+# (sm_90), FP64 runs on tensor cores and Float32 GEMMs on CUDA cores at the
+# same peak, so a Float32 tile is slower than a Float64 one (and Float32 tiles
+# caused every accuracy miss of the dynamic path; benchmark/review.md S1/S3).
+# There the lattice is Float64, BFloat16, Float16. Other GPUs (e.g. sm_86/89
+# cards with weak FP64) keep Float32.
+_mp_capability(proc::CuArrayDeviceProc) = CUDA.capability(to_device(proc))
+function Dagger._mp_default_lattice(proc::CuArrayDeviceProc)
+    w = Dagger.root_worker_id(proc)
+    cap = w == myid() ? _mp_capability(proc) : remotecall_fetch(_mp_capability, w, proc)
+    if (cap == v"8.0" || cap == v"9.0") && isdefined(Core, :BFloat16)
+        return (Float64, Core.BFloat16, Float16)
+    end
+    return (Float64, Float32, Float16)
+end
+
 # Shadow-cache budget and release for device copies (see
 # `Dagger._mp_cached_convert`): 25% of the device's memory, at most its free
 # memory. A released copy may still be read by kernels queued on Dagger's
