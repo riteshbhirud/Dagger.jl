@@ -1,0 +1,51 @@
+uri-gpu009
+Wed Oct 28 17:51:52 UTC 2026
+No modules loaded
+/home/rbhirud_umass_edu/.juliaup/bin/julia
+julia version 1.12.6
+index, name, driver_version, memory.total [MiB]
+0, NVIDIA H100 80GB HBM3, 580.178.04, 81559 MiB
+2217b6fe cholesky_mp!: Add criterion=:product, the corrected per-tile rule
+# date=2026-10-28T18:02:55.177 host=uri-gpu009 gpu=NVIDIA H100 80GB HBM3 driver=13.3.0 runtime=13.4.0 cuBLAS=13.8.0
+# julia=1.12.6 threads=16 CUDA.jl=6.4.2 dagger_commit=2217b6fe DAGGER_CUDA_TASK_POOL=1
+# pass=f64+bf16+f16 lattice=Float64/BFloat16/Float16 reps=1 (median; warmup excluded); hist_lower counts lower-triangle tiles per lattice entry
+# floor = same kernels and precision map in a plain CUDA.jl loop, no Dagger (benchmark/mp_floor_lib.jl)
+f64+bf16+f16,4096,1024,any,f64,0.026840,0.026840,0.026840,0.004700,0.175,23,962.6,0,3.777e-16,,,ok
+f64+bf16+f16,4096,1024,1.0e-6,mp,0.016965,0.016965,0.016965,0.005249,0.309,24,488.1,1,1.201e-10,1.201e-04,7/1/2,ok
+f64+bf16+f16,4096,1024,1.0e-6,mp_product,0.018435,0.018435,0.018435,0.005189,0.281,28,473.0,0,3.777e-16,3.777e-10,9/1/0,ok
+# date=2026-10-28T18:05:07.614 host=uri-gpu009 gpu=NVIDIA H100 80GB HBM3 driver=13.3.0 runtime=13.4.0 cuBLAS=13.8.0
+# julia=1.12.6 threads=16 CUDA.jl=6.4.2 dagger_commit=2217b6fe DAGGER_CUDA_TASK_POOL=1
+# pass=f64+bf16+f16 lattice=Float64/BFloat16/Float16 reps=3 (median; warmup excluded); hist_lower counts lower-triangle tiles per lattice entry
+# floor = same kernels and precision map in a plain CUDA.jl loop, no Dagger (benchmark/mp_floor_lib.jl)
+f64+bf16+f16,32768,2048,any,f64,0.431153,0.400138,0.440985,0.318065,0.738,819,138.1,0,1.893e-15,,,ok
+f64+bf16+f16,32768,2048,0.0001,mp,0.374045,0.371542,0.497836,0.247560,0.662,820,154.2,66,2.030e-08,2.030e-04,58/66/12,ok
+f64+bf16+f16,32768,2048,1.0e-6,mp,0.458292,0.434407,0.464139,0.263975,0.576,820,237.0,55,5.013e-10,5.013e-04,70/55/11,ok
+f64+bf16+f16,32768,2048,1.0e-8,mp,0.429903,0.424866,0.513901,0.290425,0.676,820,170.1,0,1.903e-15,1.903e-07,91/45/0,ok
+f64+bf16+f16,32768,2048,0.0001,mp_product,0.749859,0.749576,0.774648,0.264475,0.353,836,580.6,55,1.079e-10,1.079e-06,70/55/11,ok
+f64+bf16+f16,32768,2048,1.0e-6,mp_product,0.684848,0.658684,0.715031,0.278102,0.406,836,486.5,45,3.257e-12,3.257e-06,81/45/10,ok
+f64+bf16+f16,32768,2048,1.0e-8,mp_product,0.610669,0.610251,0.623335,0.295497,0.484,836,377.0,19,1.437e-13,1.437e-05,95/36/5,ok
+f64+bf16+f16,32768,4096,any,f64,0.320623,0.306421,0.334630,0.272995,0.851,123,387.2,0,1.562e-15,,,ok
+f64+bf16+f16,32768,4096,0.0001,mp,0.247062,0.235570,0.254821,0.180988,0.733,124,532.8,15,4.045e-07,4.045e-03,15/15/6,ok
+f64+bf16+f16,32768,4096,1.0e-6,mp,0.280471,0.280147,0.285448,0.220442,0.786,124,484.1,10,3.300e-10,3.300e-04,21/10/5,ok
+f64+bf16+f16,32768,4096,1.0e-8,mp,0.297154,0.289527,0.340376,0.247523,0.833,124,400.3,0,1.566e-15,1.566e-07,26/10/0,ok
+f64+bf16+f16,32768,4096,0.0001,mp_product,0.338843,0.337347,0.357793,0.217247,0.641,132,921.2,3,4.220e-10,4.220e-06,21/14/1,ok
+f64+bf16+f16,32768,4096,1.0e-6,mp_product,0.362305,0.350194,0.367154,0.247073,0.682,132,873.0,0,1.566e-15,1.566e-09,26/10/0,ok
+f64+bf16+f16,32768,4096,1.0e-8,mp_product,0.355853,0.338416,0.385754,0.248815,0.699,132,810.9,6,1.351e-13,1.351e-05,26/6/4,ok
+busy: f64+bf16+f16,32768,2048,any,f64,0.3071,0.712
+busy: f64+bf16+f16,32768,2048,0.0001,mp,0.2312,0.618
+busy: f64+bf16+f16,32768,2048,1.0e-6,mp,0.2482,0.542
+busy: f64+bf16+f16,32768,2048,1.0e-8,mp,0.2733,0.636
+busy: f64+bf16+f16,32768,2048,0.0001,mp_product,0.2663,0.355
+busy: f64+bf16+f16,32768,2048,1.0e-6,mp_product,0.2778,0.406
+busy: f64+bf16+f16,32768,2048,1.0e-8,mp_product,0.2855,0.468
+busy: f64+bf16+f16,32768,4096,any,f64,0.2592,0.809
+busy: f64+bf16+f16,32768,4096,0.0001,mp,0.1691,0.684
+busy: f64+bf16+f16,32768,4096,1.0e-6,mp,0.2044,0.729
+busy: f64+bf16+f16,32768,4096,1.0e-8,mp,0.2283,0.768
+busy: f64+bf16+f16,32768,4096,0.0001,mp_product,0.2113,0.624
+busy: f64+bf16+f16,32768,4096,1.0e-6,mp_product,0.2307,0.637
+busy: f64+bf16+f16,32768,4096,1.0e-8,mp_product,0.2426,0.682
+wrote /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-run-2217b6fe/benchmark/results/uri-gpu009-jobA2-20261028-175154/jobA2_cholesky.md
+wrote /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-run-2217b6fe/benchmark/results/uri-gpu009-jobA2-20261028-175154/jobA2_cholesky_speedup.pdf and /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-run-2217b6fe/benchmark/results/uri-gpu009-jobA2-20261028-175154/jobA2_cholesky_wall.pdf
+results in /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-run-2217b6fe/benchmark/results/uri-gpu009-jobA2-20261028-175154
+Wed Oct 28 18:18:23 UTC 2026
