@@ -1,0 +1,67 @@
+[ Info: No functional GPU: CUDA tests skipped
+ERROR: LoadError: Some tests did not pass: 1209 passed, 2 failed, 0 errored, 0 broken.
+in expression starting at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/run_test_matrix.jl:22
+precision_map: Test Failed at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:98
+  Expression: (Dagger.precision_map(small, 1.0, 1.0e-8; NT = 2, tile_elems = 64 ^ 2))[2, 1] === Float32
+   Evaluated: Float16 === Float32
+
+Stacktrace:
+ [1] top-level scope
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:61
+ [2] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+ [3] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:98 [inlined]
+ [4] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:680 [inlined]
+demoted tiles move at their planned precision: Test Failed at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:235
+  Expression: any((T !== Float64 && v > 0 for (T, v) = bytes))
+
+Stacktrace:
+ [1] top-level scope
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:118
+ [2] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+ [3] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:207 [inlined]
+ [4] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+ [5] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:235 [inlined]
+ [6] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:680 [inlined]
+Test Summary:                                                | Pass  Fail  Total      Time
+mixed-precision test matrix, 2 workers                       | 1209     2   1211  16m10.5s
+  core.jl                                                    |  853          853   1m51.8s
+  cholesky.jl                                                |   82           82  10m59.2s
+  cholesky_mp.jl                                             |  254     2    256   2m54.3s
+    tile_frobenius_norms                                     |   32           32      0.9s
+    norm of DArrays not built by tasks                       |    5            5      0.2s
+    precision_map                                            |   20     1     21      3.5s
+    cholesky_mp!                                             |  197     1    198   2m48.9s
+      no demotion is bit-identical to _chol!                 |    4            4      9.0s
+      accuracy 0.0001                                        |    4            4     11.2s
+      accuracy 1.0e-6                                        |    4            4      0.2s
+      accuracy 1.0e-8                                        |    4            4      2.6s
+      static layout baseline, accuracy 0.0001                |    2            2     20.5s
+      static layout baseline, accuracy 1.0e-6                |    2            2      0.1s
+      static layout baseline, accuracy 1.0e-8                |    2            2      0.7s
+      TF32 lattice entry, accuracy 0.0001                    |    4            4     14.3s
+      TF32 lattice entry, accuracy 1.0e-6                    |    4            4      0.3s
+      TF32 lattice entry, accuracy 1.0e-8                    |    4            4      5.4s
+      syrk updates only the lower triangle                   |    4            4      0.6s
+      recheck_on_factor, accuracy 0.0001                     |   32           32      5.4s
+      recheck_on_factor, accuracy 1.0e-6                     |   32           32      0.2s
+      recheck_on_factor, accuracy 1.0e-8                     |   32           32      0.2s
+      demoted tiles move at their planned precision          |    1     1      2      8.1s
+      demoted tiles are read only at their planned precision |   18           18      8.2s
+      update wrapper keeps every declared output current     |   17           17      1.0s
+      precision-copy cache                                   |    2            2      1.5s
+      cast_before_transfer=false is rejected                 |    1            1      0.0s
+      precision-copy cache is bounded                        |   12           12      1.1s
+      GPU lattice: Float64, BFloat16, Float16                |    6            6      0.4s
+      criterion=:product removes the Float32-product error   |    4            4   1m15.2s
+      non-SPD input surfaces as PosDefException              |    2            2      0.8s
+  gemm_mp.jl                                                 |   20           20     24.6s
+RNG of the outermost testset: Xoshiro(0xfcdb5b967b6715c0, 0x4a6da721b1a18022, 0xd7f87ca43b1c69c2, 0x3711f3d14970a497, 0x957c6ae9b9ee2711)
+exit=1

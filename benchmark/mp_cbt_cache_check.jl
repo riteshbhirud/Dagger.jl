@@ -51,11 +51,11 @@ if what in ("item1", "both")
     for acc in (1e-4, 1e-6), cbt in (false, true)
         D = ongpu(A, 512)
         Dagger.with_options(; scope=mixed) do                     # warmup
-            Dagger.cholesky_mp!(copy(D); accuracy=acc, lattice=LAT, cast_before_transfer=cbt)
+            Dagger.cholesky_mp!(copy(D); accuracy=acc, lattice=LAT, cast_before_transfer=true)
         end
         Dagger.enable_logging!(; timeline=true, all_task_deps=false, tasknames=false)
         C, pmap, _ = Dagger.with_options(; scope=mixed) do
-            Dagger.cholesky_mp!(D; accuracy=acc, lattice=LAT, cast_before_transfer=cbt)
+            Dagger.cholesky_mp!(D; accuracy=acc, lattice=LAT, cast_before_transfer=true)
         end
         wait.(C.factors.chunks); CUDA.synchronize()
         acct, checked, bad = account(Dagger.fetch_logs!()); Dagger.disable_logging!()
@@ -76,7 +76,7 @@ if what in ("item2", "both")
         c0, h0 = Dagger.MP_CONVERSIONS[], Dagger.MP_CACHE_HITS[]
         t = @elapsed begin
             C, pmap, _ = Dagger.with_options(; scope=gpu) do
-                Dagger.cholesky_mp!(D; accuracy=1e-6, lattice=LAT, cast_before_transfer=cbt, shadow_cache=cache)
+                Dagger.cholesky_mp!(D; accuracy=1e-6, lattice=LAT, cast_before_transfer=true, shadow_cache=cache)
             end
             wait.(C.factors.chunks); CUDA.synchronize()
         end

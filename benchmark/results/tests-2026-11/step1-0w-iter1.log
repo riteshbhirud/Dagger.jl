@@ -1,0 +1,35 @@
+Precompiling packages...
+   7825.5 ms  ✓ Dagger → AbstractFFTsExt
+  1 dependency successfully precompiled in 11 seconds. 104 already precompiled.
+Precompiling packages...
+  17357.0 ms  ✓ Dagger → CUDAExt
+  12823.0 ms  ✓ Dagger → CUDASparseArraysExt
+  2 dependencies successfully precompiled in 37 seconds. 173 already precompiled.
+[ Info: No functional GPU: CUDA tests skipped
+ERROR: LoadError: Some tests did not pass: 1210 passed, 1 failed, 0 errored, 1 broken.
+in expression starting at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/run_test_matrix.jl:22
+precision_map: Test Failed at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:98
+  Expression: (Dagger.precision_map(small, 1.0, 1.0e-8; NT = 2, tile_elems = 64 ^ 2))[2, 1] === Float32
+   Evaluated: Float16 === Float32
+
+Stacktrace:
+ [1] top-level scope
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:61
+ [2] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+ [3] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:98 [inlined]
+ [4] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:680 [inlined]
+Test Summary:                          | Pass  Fail  Broken  Total      Time
+mixed-precision test matrix, 0 workers | 1210     1       1   1212  10m15.1s
+  core.jl                              |  853                  853   1m29.3s
+  cholesky.jl                          |   82                   82   5m55.4s
+  cholesky_mp.jl                       |  255     1       1    257   2m35.7s
+    tile_frobenius_norms               |   32                   32      0.5s
+    norm of DArrays not built by tasks |    5                    5      0.3s
+    precision_map                      |   20     1             21      3.3s
+    cholesky_mp!                       |  198             1    199   2m30.8s
+  gemm_mp.jl                           |   20                   20     14.1s
+RNG of the outermost testset: Xoshiro(0xf083ce96c308aff7, 0xef580f6296a384c0, 0xb0daf6009a548656, 0xf1467c2c2bf39dd2, 0xcbc02ff6be432ea3)
+exit=1

@@ -50,11 +50,24 @@ end
     end
 
     @testset "cast before transfer and the shadow cache" begin
-        for cbt in (false, true), cache in (false, true)
-            C, _, _ = Dagger.gemm_mp!(newC(), DA, DB; accuracy=1e-6, cast_before_transfer=cbt, shadow_cache=cache)
+        for cache in (false, true)
+            C, _, _ = Dagger.gemm_mp!(newC(), DA, DB; accuracy=1e-6, shadow_cache=cache)
             @test relerr(C) <= 1e-6
         end
         @test isempty(Dagger._MP_CONV_CACHE)
+    end
+
+    @testset "demoted operand tiles are read only at their planned precision" begin
+        log = Tuple{Symbol,Int,Int,DataType}[]
+        Dagger.MP_READ_LOG[] = log
+        C, pA, pB = try
+            Dagger.gemm_mp!(newC(), DA, DB; accuracy=1e-6)
+        finally
+            Dagger.MP_READ_LOG[] = nothing
+        end
+        @test all(((t, i, j, T),) -> T === (t === :A ? pA : pB)[i, j], log)
+        @test relerr(C) <= 1e-6
+        @test_throws ArgumentError Dagger.gemm_mp!(newC(), DA, DB; accuracy=1e-6, cast_before_transfer=false)
     end
 
     @testset "rectangular tile grid" begin

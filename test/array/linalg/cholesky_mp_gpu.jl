@@ -38,6 +38,35 @@ end
             @test rc / 10 <= rg <= 10 * rc
         end
     end
+    @testset "I1: nothing demoted is bit-identical to cholesky! on device" begin
+        n, bs = 2048, 256
+        A = gpu_mp_kernel_spd(n)
+        mk() = Dagger.with_options(; scope=gscope) do
+            D = zeros(Blocks(bs, bs), Float64, n, n)
+            copyto!(D, distribute(A, Blocks(bs, bs)))
+            D
+        end
+        C0 = Dagger.with_options(() -> cholesky!(mk()); scope=gscope)
+        C1, p1 = Dagger.with_options(; scope=gscope) do
+            Dagger.cholesky_mp!(mk(); accuracy=1e-300)
+        end
+        @test all(==(Float64), p1)
+        @test tril(collect(C1.factors)) == tril(collect(C0.factors))
+    end
+    @testset "I3: device update wrapper keeps declared outputs current" begin
+        pairs = Any[(Float16, Float16), (Float32, Float16)]
+        isempty(MP_BF16) || push!(pairs, (Float16, MP_BF16[1]), (MP_BF16[1], MP_BF16[1]))
+        for (Ta, Tb) in pairs, TC in (Float64, Float32)
+            A = CUDA.CuArray(Ta.(rand(Float32, 64, 32))); B = CUDA.CuArray(Tb.(rand(Float32, 48, 32)))
+            A0, B0 = Array(A), Array(B)
+            C = CUDA.CuArray(rand(TC, 64, 48)); C0 = Array(C)
+            Dagger.mp_gemm_task!('N', 'T', -one(TC), A, B, one(TC), C, Ta, Tb)
+            @test eltype(C) === TC
+            @test Array(A) == A0 && Array(B) == B0
+            ref = Float64.(C0) .- Float64.(Float32.(A0)) * Float64.(Float32.(B0))'
+            @test Float64.(Array(C)) ≈ ref rtol=(Ta === Tb === Float16 || TC === Float32 ? 1e-3 : 1e-2)
+        end
+    end
     @testset "16-bit device kernels" begin
         for T16 in (Float16, MP_BF16...)
             A = CUDA.CuArray(rand(Float32, 64, 32))

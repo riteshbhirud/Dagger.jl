@@ -85,7 +85,7 @@ sbatch -p gpu-highvram,gpu-preempt-highvram --gres=gpu:h100:2 \
 - **Variants:**
   - f64 and f32: Dagger's `mul!`.
   - mp: `gemm_mp!` with defaults.
-  - mp_cbt: every demoted operand read from its shadow (cast-before-transfer). GEMM never updates its operands, so this is the counterpart of the static layout.
+  - (mp_cbt, every demoted operand read from its shadow, was a separate variant until Nov 2026; it is now what mp does.)
   - mp_cache: adds the precision-copy cache.
   - f64_emulated: B1 only.
   - There is no recheck variant, because GEMM has no factor to re-check.

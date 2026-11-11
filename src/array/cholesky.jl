@@ -135,6 +135,11 @@ _mp_eps(::Type{T}) where T = Float64(eps(T))
 _mp_eps(::Type{TF32}) = 2.0^-10
 _mp_floatmax(::Type{T}) where T = Float64(floatmax(T))
 _mp_floatmax(::Type{TF32}) = Float64(floatmax(Float32))
+# Smallest positive (subnormal) value of `T`: below floatmin(T), rounding to `T`
+# has an absolute error up to this, not a relative one. TF32 has Float32's
+# exponent range and a 10-bit fraction.
+_mp_eta(::Type{T}) where T = Float64(nextfloat(zero(T)))
+_mp_eta(::Type{TF32}) = 2.0^-136
 # Element type a tile of precision `T` is stored in
 _mp_storage(::Type{T}) where T = T
 _mp_storage(::Type{TF32}) = Float32
@@ -146,7 +151,7 @@ _mp_key(::Type{T}) where T = (_mp_eps(T), -sizeof(_mp_storage(T)))
 """
     precision_map(tile_norms, global_norm, u_high;
                   lattice=(Float64, Float32, Float16),
-                  NT=size(tile_norms, 1), check_range=true) -> Matrix{DataType}
+                  NT=size(tile_norms, 1), check_range=true, tile_elems=0) -> Matrix{DataType}
 
 Offline, per-tile storage precision for a tiled factorization with accuracy
 target `u_high`. Tile `(i, j)` gets the lowest-precision `T` in `lattice` with
@@ -169,11 +174,22 @@ all `NT^2` tiles sum (in Frobenius norm) to at most `u_high * global_norm`.
 With `check_range`, a type is also rejected when the tile's norm is not
 below `floatmax(T)`. The Frobenius norm bounds every entry, so this keeps the
 tile's entries from overflowing.
+
+`tile_elems` (entries per tile; the factorizations pass it) accounts for
+underflow. Rounding an entry `x` to `T` has error at most
+`min(|x|, eps(T)|x| + η(T))`, `η(T)` the smallest subnormal, so the tile's
+error is bounded by `min(‖A_ij‖, eps(T)‖A_ij‖ + η(T)√tile_elems)`, and that
+bound, not `eps(T)‖A_ij‖` alone, must be below `u_high * global_norm / NT`.
+For tiles in `T`'s normal range this is the rule above. It rejects tiles whose
+entries would sit in `T`'s subnormal range (in practice Float16 below ~6e-5,
+whose absolute error dominates there), and still admits tiles so small that
+flushing them to zero is within the budget. With `tile_elems=0` the rule is
+`eps(T)‖A_ij‖` alone.
 """
 function precision_map(tile_norms::AbstractMatrix{<:Real}, global_norm::Real, u_high::Real;
                        lattice=(Float64, Float32, Float16),
                        NT::Integer=size(tile_norms, 1),
-                       check_range::Bool=true, pin_diagonal::Bool=true)
+                       check_range::Bool=true, pin_diagonal::Bool=true, tile_elems::Real=0)
     mt, nt = size(tile_norms)
     pin_diagonal && mt != nt && throw(DimensionMismatch("precision_map needs a square tile grid, got $mt×$nt"))
     u_high > 0 || throw(ArgumentError("u_high must be positive, got $u_high"))
@@ -184,9 +200,10 @@ function precision_map(tile_norms::AbstractMatrix{<:Real}, global_norm::Real, u_
         T = Float64
         if i != j || !pin_diagonal
             norm_ij = tile_norms[i, j]
+            budget = u_high * global_norm / NT
             for S in types
-                bound = u_high * global_norm / (NT * _mp_eps(S))
-                if norm_ij < bound && (!check_range || norm_ij < _mp_floatmax(S))
+                err = min(norm_ij, _mp_eps(S) * norm_ij + _mp_eta(S) * sqrt(tile_elems))
+                if err < budget && (!check_range || norm_ij < _mp_floatmax(S))
                     T = S
                 end
             end
@@ -256,15 +273,123 @@ function mp_syrk!(uplo::Char, trans::Char, alpha, A, beta, C, tf32::Bool=false)
     return _mp_tri_update!(C, P, alpha, beta, uplo)
 end
 
-# Two 16-bit inputs of different types (BFloat16 and Float16) are computed at
-# Float16, the higher one, with Float32 accumulation, instead of in Float64
-# from the lower one's original. Converting the BFloat16 tile to Float16 is
-# exact unless it leaves Float16's range, so it is done only when both tiles'
-# norms are below floatmax(Float16)/4. (The norms are A's; the L tiles the
-# update reads measured within 1.3x of them, see benchmark/review.md.)
+# --- Kernel table and the update wrapper ----------------------------------
+
+const _MP_BF16 = @static isdefined(Core, :BFloat16) ? (Core.BFloat16,) : ()
+
+"""
+    _mp_kernel_table(X) -> Dict{Tuple{DataType,DataType},Symbol}
+
+The input precisions the update kernels (`mp_gemm!`, `mp_syrk!`) run natively
+for tiles of `X`'s array type, as `(TA, TB) => kernel`, with `TA`, `TB`
+lattice types (so `TF32` is distinct from `Float32`). Every other pair is
+resolved by `_mp_kernel_inputs`: both inputs are promoted to the higher of the
+two (`_mp_higher`) and that pair is looked up again.
+
+Default table (CPU, and any backend without its own):
+
+| inputs              | kernel |
+|---------------------|--------|
+| Float64 × Float64   | `:gemm64`, Float64 BLAS |
+| Float32 × Float32   | `:gemm32`, Float32 BLAS |
+| TF32 × TF32         | `:gemm32_tf32`, Float32 BLAS on TF32-rounded inputs |
+| Float16 × Float16   | `:gemm16_acc32`, Float32 BLAS on the converted inputs (Float32 accumulation) |
+| BFloat16 × BFloat16 | `:gemm16_acc32`, the same |
+
+CUDAExt's table names the device kernels: 16-bit × 16-bit of one type →
+`gemmEx` with `CUBLAS_COMPUTE_32F` (Float32 accumulation); Float32 × Float32 →
+`sgemm`; TF32 × TF32 → `sgemm` with TF32 tensor-core math; Float64 × Float64 →
+`dgemm`. So, for example, Float64 × Float16 runs as `dgemm` on a Float64
+scratch copy of the Float16 input, and BFloat16 × Float16 runs as Float16
+`gemmEx` on a Float16 scratch copy of the BFloat16 input.
+"""
+_mp_kernel_table(X) = _MP_KERNEL_TABLE_DEFAULT
+const _MP_KERNEL_TABLE_DEFAULT = Dict{Tuple{DataType,DataType},Symbol}(
+    (Float64, Float64) => :gemm64, (Float32, Float32) => :gemm32, (TF32, TF32) => :gemm32_tf32,
+    (Float16, Float16) => :gemm16_acc32,
+    ((T, T) => :gemm16_acc32 for T in _MP_BF16)...)
+
+# The lattice type both inputs of a `(pa, pb)` update are converted to (see
+# `_mp_kernel_table`)
+#
+# `fits16=false` (from the driver's tile norms, `_mp_fits16`) marks a mixed
+# 16-bit pair whose larger tile might not fit Float16's range: that pair goes
+# to Float32 (exact for both 16-bit inputs) instead of Float16.
 _mp_is16(T) = T !== TF32 && T !== Float64 && sizeof(_mp_storage(T)) == 2
-_mp_pair16(p, q, np::Real, nq::Real) =
-    p !== q && _mp_is16(p) && _mp_is16(q) && max(np, nq) < _mp_floatmax(Float16) / 4
+_mp_fits16(n1::Real, n2::Real) = max(n1, n2) < _mp_floatmax(Float16) / 4
+function _mp_kernel_inputs(table, pa::DataType, pb::DataType, fits16::Bool=true)
+    haskey(table, (pa, pb)) && return pa
+    if !fits16 && pa !== pb && _mp_is16(pa) && _mp_is16(pb)
+        return haskey(table, (Float32, Float32)) ? Float32 : Float64
+    end
+    Th = _mp_higher(pa, pb)
+    haskey(table, (Th, Th)) && return Th
+    return Float64
+end
+
+# `X` converted to storage type `S` for one kernel: `X` itself when it already
+# is, else a scratch copy (from the precision-copy cache when `cache`), handed
+# back with `_mp_unscratch!` after the kernel is enqueued.
+_mp_scratch(S, X, cache::Bool) =
+    eltype(X) === S ? X : cache ? _mp_cached_convert(S, X) : _mp_convert(S, X)
+function _mp_unscratch!(S, X, Y, cache::Bool)
+    Y === X && return nothing
+    cache ? _mp_cache_release!(S, X, Y) : _mp_scratch_free!(Y)
+    return nothing
+end
+# Release a scratch copy from inside the task that used it. Host arrays are
+# left to the GC; CUDAExt frees device copies (stream-ordered after the kernel).
+_mp_scratch_free!(Y) = nothing
+
+"""
+    mp_gemm_task!(transA, transB, alpha, A, B, beta, C, pa, pb, cache=false, fits16=true)
+
+The task-level update `C = beta*C + alpha*op(A)*op(B)`. `pa` and `pb` are the
+planned precisions of `A` and `B` (lattice types, from the driver's decision
+matrix): `A` and `B` arrive stored at those precisions. The inputs are
+converted, in scratch, to the precision `_mp_kernel_table` picks for this
+backend, the kernel runs, and `C` is updated in place at its own declared type
+(the kernel's product is accumulated into it, written back if it is a
+lower-precision tile). `A` and `B` are not modified. `fits16=false` sends a
+BFloat16 × Float16 pair to Float32 instead of Float16 (see `_mp_kernel_inputs`).
+"""
+function mp_gemm_task!(transA::Char, transB::Char, alpha, A, B, beta, C,
+                       pa::DataType, pb::DataType, cache::Bool=false, fits16::Bool=true)
+    Tin = _mp_kernel_inputs(_mp_kernel_table(A), pa, pb, fits16)
+    S = _mp_storage(Tin)
+    Ah = _mp_scratch(S, A, cache)
+    Bh = _mp_scratch(S, B, cache)
+    try
+        mp_gemm!(transA, transB, alpha, Ah, Bh, beta, C, Tin === TF32)
+    finally
+        _mp_unscratch!(S, A, Ah, cache)
+        _mp_unscratch!(S, B, Bh, cache)
+    end
+    return C
+end
+"""
+    mp_syrk_task!(uplo, trans, alpha, A, beta, C, pa)
+
+The task-level `syrk` counterpart of `mp_gemm_task!`: `A` arrives stored at
+its planned precision `pa`.
+"""
+function mp_syrk_task!(uplo::Char, trans::Char, alpha, A, beta, C, pa::DataType)
+    Tin = _mp_kernel_inputs(_mp_kernel_table(A), pa, pa)
+    S = _mp_storage(Tin)
+    Ah = _mp_scratch(S, A, false)
+    try
+        mp_syrk!(uplo, trans, alpha, Ah, beta, C, Tin === TF32)
+    finally
+        _mp_unscratch!(S, A, Ah, false)
+    end
+    return C
+end
+
+# Test hook: when set to a vector, `cholesky_mp!` and `gemm_mp!` record each
+# update input they spawn as `(tag, i, j, T)`: the tile and the precision it is
+# read at.
+const MP_READ_LOG = Ref{Union{Nothing,Vector{Tuple{Symbol,Int,Int,DataType}}}}(nothing)
+_mp_note_read(tag, i, j, T) = (log = MP_READ_LOG[]; log === nothing || push!(log, (tag, i, j, T)); nothing)
 
 # Default lattice for tiles on `proc`. GPUs whose FP64 runs on tensor cores
 # (A100, H100) override this without Float32 (see CUDAExt): there Float32
@@ -286,7 +411,7 @@ _mp_higher(::Type{A}, ::Type{B}) where {A,B} = _mp_key(A) <= _mp_key(B) ? A : B
 # Each demoted tile is converted once, by its demote task, and Datadeps keeps
 # one replica of that shadow per memory space. What repeats is the cast-up
 # inside the kernels: every gemm whose inputs differ converts the lower one up
-# again. With the cache, `mp_gemm_cached!` keeps converted copies keyed by
+# again. With the cache, `mp_gemm_task!(...; cache=true)` keeps converted copies keyed by
 # (input array, target type), by identity, so every later consumer on the
 # same memory space reuses the copy. The keys are replicas of shadows or of
 # final Float64 tiles, none written again during the factorization, so a
@@ -414,19 +539,6 @@ function _mp_cache_clear_everywhere!()
 end
 shadow_cache_default() = get(ENV, "DAGGER_MP_SHADOW_CACHE", "0") == "1"
 
-# `mp_gemm!` with the cast-up conversion taken from the cache
-function mp_gemm_cached!(transA::Char, transB::Char, alpha, A, B, beta, C, tf32::Bool=false)
-    Th = _mp_higher(eltype(A), eltype(B))
-    Ah, Bh = _mp_cached_convert(Th, A), _mp_cached_convert(Th, B)
-    try
-        return mp_gemm!(transA, transB, alpha, Ah, Bh, beta, C, tf32)
-    finally
-        # The kernel is enqueued on the device stream; a later eviction's
-        # stream-ordered free runs after it
-        _mp_cache_release!(Th, A, Ah); _mp_cache_release!(Th, B, Bh)
-    end
-end
-
 # `C = beta*C + alpha*P`; with `beta == 0`, `C` is not read (it may be
 # uninitialized), as in BLAS
 _mp_accumulate!(C, alpha, P, beta) = (iszero(beta) ? (C .= alpha .* P) : (C .= beta .* C .+ alpha .* P); C)
@@ -465,14 +577,13 @@ end
 
 # --- Cast before transfer (v2 prototype) -----------------------------------
 
-# Whether `cholesky_mp!` casts tiles before they move between memory spaces;
-# read per call so tests and benchmarks can toggle it.
-cast_before_transfer_default() = get(ENV, "DAGGER_MP_CAST_BEFORE_TRANSFER", "0") == "1"
-# Whether `cholesky_mp!` runs each demotion inside the `trsm` task that
-# produces the tile (`trsm_demote!`), one task instead of two, without the
-# cast-up change of cast-before-transfer. The results are bit-identical, so
-# it is on unless `DAGGER_MP_FUSE_DEMOTE=0`.
-fuse_demote_default() = get(ENV, "DAGGER_MP_FUSE_DEMOTE", "1") == "1"
+# `cast_before_transfer=false` (reading a demoted tile's Float64 original
+# when its partner is of higher precision) was removed: every demoted tile is
+# stored, moved and read at its planned precision.
+function _mp_check_cast_before_transfer(cbt::Bool)
+    cbt || throw(ArgumentError("cast_before_transfer=false is no longer supported: demoted tiles are always stored, moved and read at their planned precision"))
+    return nothing
+end
 
 # Allocate a shadow of type `T` next to each tile in `reqs` (pairs of the
 # tile's Chunk and `T`), outside the task graph: one call per worker holding
@@ -523,16 +634,19 @@ updates.
    (`tile_frobenius_norms`).
 2. Assign each tile a storage precision (`precision_map` with
    `u_high = accuracy`).
-3. Factorize. Each demoted tile `A[m,k]` (`m > k`) is copied into a
-   preallocated shadow of its assigned type once, right after its `trsm`,
-   which is its last write. Later `syrk`/`gemm` updates read that shadow.
+3. Factorize. Each demoted tile `A[m,k]` (`m > k`) is written to a
+   preallocated shadow of its planned type by the task that runs its `trsm`
+   (`trsm_demote!`), its last write. From then on the shadow is the only form
+   any update reads: a demoted tile is stored, moved between memory spaces and
+   read at its planned precision, never as its Float64 original.
 
-When the two inputs of a `gemm` have different precisions, the
-lower-precision one is read from its Float64 original instead, so the
-kernel never computes below its higher-precision input. The exception is a
-BFloat16 and a Float16 input: both shadows are read and the product is
-computed at Float16 with Float32 accumulation, when both tiles fit Float16's
-range.
+Each update task receives its inputs' planned precisions from the driver (the
+decision matrix) and runs through `mp_syrk_task!`/`mp_gemm_task!`: the
+inputs are converted in scratch, right before the kernel, to the precision
+the backend's kernel table (`_mp_kernel_table`) picks for that pair, and the
+`InOut` target is updated at its own type. Same-type 16-bit inputs run as
+Float32-accumulated 16-bit products, BFloat16 × Float16 at Float16, and a
+Float64 × lower pair in Float64 on a promoted copy of the lower input.
 
 The default `lattice` depends on where the tiles live. It is Float64,
 BFloat16, Float16 on A100/H100-class GPUs, where FP64 runs on tensor cores
@@ -566,31 +680,17 @@ passes. If none passes, it stores nothing, and consumers read the Float64
 original. Each demoted tile then holds one preallocated shadow per candidate
 type, and consumers choose between them when they run.
 
-With `cast_before_transfer=true` (default from `DAGGER_MP_CAST_BEFORE_TRANSFER=1`),
-tiles are cast before they move between memory spaces:
-1. Each demoted tile's `trsm` and its demotion run as one task
-   (`trsm_demote!`), so the conversion happens where the Float64 tile was
-   produced, and only the shadow travels to consumers on other devices.
-2. When a `gemm`'s two inputs have different precisions, the lower one is read
-   from its shadow and cast up in the kernel, instead of being read from its
-   Float64 original. The criterion already admitted that tile at its
-   precision, and the product is still computed in the higher precision of
-   the two. Only the bytes moved get smaller.
-This is a v2 prototype: it changes what moves and, through (2), which values
-the cast-up `gemm`s read.
+`cast_before_transfer=true` (the default) names the behavior of step 3: tiles
+are cast where they are produced, before they move. `false`, which used to
+read a demoted tile's Float64 original whenever its partner had a higher
+precision, is no longer supported and throws an `ArgumentError`.
 
 With `shadow_cache=true` (default from `DAGGER_MP_SHADOW_CACHE=1`), the
-cast-up conversion of a gemm input is cached by (input array, target type).
+scratch conversion of a gemm input is cached by (input array, target type).
 Every later consumer on the same memory space then reuses the converted copy
 instead of converting again. `Dagger.MP_CONVERSIONS` and
 `Dagger.MP_CACHE_HITS` count conversions performed and avoided on each
 process.
-
-With `fuse_demote=true` (the default; `DAGGER_MP_FUSE_DEMOTE=0` turns it off), each
-demotion runs inside the `trsm` task that produces the tile, one task instead
-of two. Unlike `cast_before_transfer`, the cast-up rule is unchanged, so the
-result is bit-identical to the unfused one. It is on by default; set
-`DAGGER_MP_FUSE_DEMOTE=0` to turn it off. Ignored with `recheck_on_factor`.
 
 The third return value is `(; promotions, runtime_map)`. `promotions` counts
 tiles whose runtime type differs from `pmap`, and `runtime_map` has the types
@@ -599,29 +699,27 @@ actually used (equal to `pmap` without the recheck).
 function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                       lattice=_mp_default_lattice(A),
                       recheck_on_factor::Bool=false,
-                      cast_before_transfer::Bool=cast_before_transfer_default(),
+                      cast_before_transfer::Bool=true,
                       shadow_cache::Bool=shadow_cache_default(),
-                      fuse_demote::Bool=fuse_demote_default(),
                       criterion::Symbol=:storage)
+    _mp_check_cast_before_transfer(cast_before_transfer)
     criterion in (:storage, :product) ||
         throw(ArgumentError("criterion must be :storage or :product, got :$criterion"))
     if recheck_on_factor || criterion === :product
         try
-            return _cholesky_mp_recheck!(A; accuracy, lattice, cast_before_transfer, shadow_cache,
-                                         fuse_demote, criterion)
+            return _cholesky_mp_recheck!(A; accuracy, lattice, shadow_cache, criterion)
         finally
             shadow_cache && _mp_cache_clear_everywhere!()
         end
     end
     shadow_cache && return try
-        _cholesky_mp!(A, accuracy, lattice, cast_before_transfer, true, fuse_demote)
+        _cholesky_mp!(A, accuracy, lattice, true)
     finally
         _mp_cache_clear_everywhere!()
     end
-    return _cholesky_mp!(A, accuracy, lattice, cast_before_transfer, false, fuse_demote)
+    return _cholesky_mp!(A, accuracy, lattice, false)
 end
-function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice,
-                       cast_before_transfer::Bool, shadow_cache::Bool, fuse_demote::Bool=false)
+function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice, shadow_cache::Bool)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -639,70 +737,52 @@ function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice,
             mt, nt = size(Ac)
 
             global_norm, tile_norms = tile_frobenius_norms(A)
-            pmap = precision_map(tile_norms, global_norm, accuracy; lattice)
+            pmap = precision_map(tile_norms, global_norm, accuracy; lattice, tile_elems=mb * nb)
 
-            # Planned precision of tile (m, k) of the strict lower triangle.
+            # Planned precision of tile (m, k) of the strict lower triangle: the
+            # driver's decision matrix. Each update task gets the entries of
+            # its own inputs as plain values; nothing is fetched remotely.
             planned(m, k) = m > k ? pmap[m, k] : T
-            # Whether an update reads input (m, k) from its shadow when its other
-            # input is tile (i, j). Cast-up: if the other input's precision is
-            # higher, the Float64 original of (m, k) is read instead, except
-            # for two 16-bit inputs of different types, which both read their
-            # shadows and compute at the higher one (`_mp_pair16`).
-            # (With cast-before-transfer, a demoted input is always read from
-            # its shadow, and the kernel casts it up.)
-            use_shadow(m, k, i, j) =
-                (p = planned(m, k); q = planned(i, j);
-                 p !== T && (cast_before_transfer || _mp_key(p) <= _mp_key(q) ||
-                             _mp_pair16(p, q, tile_norms[m, k], tile_norms[i, j])))
+            demoted(m, k) = planned(m, k) !== T
 
-            # Allocate (and later write) a shadow only for tiles some update
-            # actually reads through it.
-            used = Set{Tuple{Int,Int}}()
-            for k in 1:mt, n in (k+1):nt
-                use_shadow(n, k, n, k) && push!(used, (n, k))
-                for m in (n+1):mt
-                    use_shadow(m, k, n, k) && push!(used, (m, k))
-                    use_shadow(n, k, m, k) && push!(used, (n, k))
-                end
-            end
-            # Preallocated in one pass, so no allocation tasks enter the graph
-            keys_used = [(m, k) for k in 1:nt for m in (k+1):mt if (m, k) in used]
+            # Every demoted tile gets a shadow at its planned precision, written
+            # once by the `trsm` that produces the tile and the only form any
+            # update reads it in: its Float64 original is never read again, so
+            # only planned-precision bytes leave its memory space.
+            keys_demoted = [(m, k) for k in 1:nt for m in (k+1):mt if demoted(m, k)]
             chunk_of(x) = x isa DTask ? fetch(x; raw=true)::Chunk : x::Chunk
-            shadow = Dict(zip(keys_used, _mp_alloc_shadows(
-                Tuple{Chunk,DataType}[(chunk_of(Ac[m, k]), planned(m, k)) for (m, k) in keys_used])))
-            src(m, k, i, j) = use_shadow(m, k, i, j) ? (shadow[(m, k)], planned(m, k)) : (Ac[m, k], T)
-            gemm_f = shadow_cache ? mp_gemm_cached! : mp_gemm!
+            shadow = Dict(zip(keys_demoted, _mp_alloc_shadows(
+                Tuple{Chunk,DataType}[(chunk_of(Ac[m, k]), planned(m, k)) for (m, k) in keys_demoted])))
+            src(m, k) = (p = planned(m, k); _mp_note_read(:L, m, k, p);
+                         demoted(m, k) ? (shadow[(m, k)], p) : (Ac[m, k], T))
 
             Dagger.spawn_datadeps() do
                 for k in range(1, mt)
                     Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
                     for m in range(k+1, mt)
-                        if (cast_before_transfer || fuse_demote) && haskey(shadow, (m, k))
+                        if demoted(m, k)
                             Dagger.@spawn trsm_demote!('R', uplo, trans, 'N', zone, In(Ac[k, k]),
                                                        InOut(Ac[m, k]), Out(shadow[(m, k)]))
                         else
                             Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
-                            if haskey(shadow, (m, k))
-                                Dagger.@spawn demote!(Out(shadow[(m, k)]), In(Ac[m, k]))
-                            end
                         end
                     end
                     for n in range(k+1, nt)
-                        a, pa = src(n, k, n, k)
+                        a, pa = src(n, k)
                         if pa === T
                             Dagger.@spawn BLAS.syrk!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]))
                         else
-                            Dagger.@spawn mp_syrk!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]), pa === TF32)
+                            Dagger.@spawn mp_syrk_task!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]), pa)
                         end
                         for m in range(n+1, mt)
-                            a, pa = src(m, k, n, k)
-                            b, pb = src(n, k, m, k)
+                            a, pa = src(m, k)
+                            b, pb = src(n, k)
                             if pa === T && pb === T
                                 Dagger.@spawn BLAS.gemm!('N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]))
                             else
-                                Dagger.@spawn gemm_f(
-                                    'N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]),
-                                    pa === TF32 && pb === TF32)
+                                Dagger.@spawn mp_gemm_task!('N', trans, mzone, In(a), In(b), zone,
+                                                            InOut(Ac[m, n]), pa, pb, shadow_cache,
+                                                            _mp_fits16(tile_norms[m, k], tile_norms[n, k]))
                             end
                         end
                     end
@@ -751,25 +831,18 @@ end
 
 function mp_syrk_recheck!(uplo, trans, alpha, beta, C, types, orig, sel, s1, s2, s3)
     a, pa = _mp_pick(orig, sel, types, s1, s2, s3)
-    return mp_syrk!(uplo, trans, alpha, a, beta, C, pa === TF32)
+    return mp_syrk_task!(uplo, trans, alpha, a, beta, C, pa)
 end
 
-# Cast-up decided at run time: if the two inputs ended up at different
-# precisions, the lower one is read from its Float64 original.
+# Each input is read at the precision its recheck chose (its Float64 original
+# only if the recheck promoted it to Float64); `mp_gemm_task!` converts them
+# as the kernel table requires.
 function mp_gemm_recheck!(transA, transB, alpha, beta, C,
                           atypes, aorig, asel, a1, a2, a3,
-                          btypes, borig, bsel, b1, b2, b3, cache::Bool=false)
+                          btypes, borig, bsel, b1, b2, b3, cache::Bool=false, fits16::Bool=true)
     a, pa = _mp_pick(aorig, asel, atypes, a1, a2, a3)
     b, pb = _mp_pick(borig, bsel, btypes, b1, b2, b3)
-    if pa !== pb
-        if _mp_higher(pa, pb) === pa
-            b, pb = borig, Float64
-        else
-            a, pa = aorig, Float64
-        end
-    end
-    gemm! = cache ? mp_gemm_cached! : mp_gemm!
-    return gemm!(transA, transB, alpha, a, b, beta, C, pa === TF32 && pb === TF32)
+    return mp_gemm_task!(transA, transB, alpha, a, b, beta, C, pa, pb, cache, fits16)
 end
 
 _mp_trace(X) = sum(view(X, LinearAlgebra.diagind(X)))
@@ -780,8 +853,7 @@ _mp_trace(X) = sum(view(X, LinearAlgebra.diagind(X)))
 _mp_compute_eps(::Type{T}) where T = T === TF32 ? _mp_eps(TF32) : _mp_eps(Float32)
 
 function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
-                               cast_before_transfer::Bool=false, shadow_cache::Bool=false,
-                               fuse_demote::Bool=false, criterion::Symbol=:storage)
+                               shadow_cache::Bool=false, criterion::Symbol=:storage)
     LinearAlgebra.checksquare(A)
     T = Float64
     zone = one(T)
@@ -801,7 +873,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
             mt, nt = size(Ac)
 
             global_norm, tile_norms = tile_frobenius_norms(A)
-            pmap = precision_map(tile_norms, global_norm, accuracy; lattice)
+            pmap = precision_map(tile_norms, global_norm, accuracy; lattice, tile_elems=mb * nb)
             # The recheck applies the criterion to the factor: L scales like
             # sqrt(A), so ||L_mk||_F is compared against ||L||_F rather than
             # ||A||_F. ||L||_F is exact and cheap: ||L||_F^2 = tr(L L') = tr(A).
@@ -855,7 +927,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                 for k in range(1, mt)
                     Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
                     for m in range(k+1, mt)
-                        if (cast_before_transfer || fuse_demote) && dyn(m, k)
+                        if dyn(m, k)
                             s1, s2, s3 = slot(m, k, 1), slot(m, k, 2), slot(m, k, 3)
                             Dagger.@spawn trsm_demote_recheck!('R', uplo, trans, 'N', zone, In(Ac[k, k]),
                                                                InOut(Ac[m, k]), Out(sels[(m, k)]),
@@ -884,7 +956,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                                 Dagger.@spawn mp_gemm_recheck!('N', trans, mzone, zone, InOut(Ac[m, n]),
                                     types(m, k), In(Ac[m, k]), In(sels[(m, k)]), In(slot(m, k, 1)), In(slot(m, k, 2)), In(slot(m, k, 3)),
                                     types(n, k), In(Ac[n, k]), In(sels[(n, k)]), In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)),
-                                    shadow_cache)
+                                    shadow_cache, _mp_fits16(tile_norms[m, k], tile_norms[n, k]))
                             else
                                 # A Float64-planned input: the other one is read
                                 # from its original too (cast-up)
@@ -949,7 +1021,7 @@ function cholesky_mp_static!(A::DArray{Float64,2}; accuracy::Float64,
             mt, nt = size(Ac)
 
             global_norm, tile_norms = tile_frobenius_norms(A)
-            pmap = precision_map(tile_norms, global_norm, accuracy; lattice)
+            pmap = precision_map(tile_norms, global_norm, accuracy; lattice, tile_elems=mb * nb)
 
             # Up-front conversion of every demoted tile, before factorization
             low = Dict{Tuple{Int,Int},DTask}()
@@ -981,15 +1053,16 @@ function cholesky_mp_static!(A::DArray{Float64,2}; accuracy::Float64,
                         if stored(n, k) === T
                             Dagger.@spawn BLAS.syrk!(uplo, 'N', mzone, In(Ac[n, k]), zone, InOut(Ac[n, n]))
                         else
-                            Dagger.@spawn mp_syrk!(uplo, 'N', mzone, In(tile(n, k)), zone, InOut(Ac[n, n]),
-                                                  stored(n, k) === TF32)
+                            Dagger.@spawn mp_syrk_task!(uplo, 'N', mzone, In(tile(n, k)), zone, InOut(Ac[n, n]),
+                                                       stored(n, k))
                         end
                         for m in range(n+1, mt)
                             if stored(m, k) === T && stored(n, k) === T && stored(m, n) === T
                                 Dagger.@spawn BLAS.gemm!('N', trans, mzone, In(Ac[m, k]), In(Ac[n, k]), zone, InOut(Ac[m, n]))
                             else
-                                Dagger.@spawn mp_gemm!('N', trans, mzone, In(tile(m, k)), In(tile(n, k)), zone, InOut(tile(m, n)),
-                                                  _mp_higher(stored(m, k), stored(n, k)) === TF32)
+                                Dagger.@spawn mp_gemm_task!('N', trans, mzone, In(tile(m, k)), In(tile(n, k)), zone,
+                                                           InOut(tile(m, n)), stored(m, k), stored(n, k), false,
+                                                           _mp_fits16(tile_norms[m, k], tile_norms[n, k]))
                             end
                         end
                     end

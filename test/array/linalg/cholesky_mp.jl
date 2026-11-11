@@ -90,6 +90,14 @@ end
     @test all(==(Float64), Dagger.precision_map(fill(1e-30, 4, 4), 1.0, 1e-4)[i, i] for i in 1:4)
 
     @test_throws DimensionMismatch Dagger.precision_map(rand(3, 2), 1.0, 1e-8)
+    # Underflow: a 64×64 tile of norm 1e-7 has entries ~1.6e-9, far below
+    # Float16's smallest subnormal (6e-8), so storing it there costs up to the
+    # whole tile, not eps(Float16) of it. With the tile size the rule sees that.
+    small = [1.0 0.0; 1e-7 1.0]
+    @test Dagger.precision_map(small, 1.0, 1e-8; NT=2)[2, 1] === Float16
+    @test Dagger.precision_map(small, 1.0, 1e-8; NT=2, tile_elems=64^2)[2, 1] === Float32
+    # ... unless flushing it to zero is already within budget
+    @test Dagger.precision_map([1.0 0.0; 1e-12 1.0], 1.0, 1e-8; NT=2, tile_elems=64^2)[2, 1] === Float16
 
     # TF32 has Float16's epsilon (2^-10) and Float32's range: it ranks above
     # Float16, so it is chosen only where Float16's range check fails
@@ -194,10 +202,10 @@ end
         @test norm(A - L * L') / norm(A) <= RESIDUAL_C * acc
     end
 
-    @testset "cast before transfer moves fewer bytes" begin
-        # Bytes Datadeps copies between memory spaces, from :datadeps_copy logs
+    @testset "demoted tiles move at their planned precision" begin
+        # Bytes Datadeps copies between memory spaces, by element type
         function copied_bytes(logs)
-            total = 0
+            out = Dict{Any,Int}()
             for (_, wl) in logs
                 haskey(wl, :timeline) || continue
                 for i in eachindex(wl[:core])
@@ -207,41 +215,88 @@ end
                     p.from_space == p.to_space && continue
                     a = p.from_arg
                     T = eltype(Dagger.chunktype(a))
-                    total += (a isa Dagger.ChunkView ? prod(length, a.slices) : prod(size(a.domain))) * sizeof(T)
+                    out[T] = get(out, T, 0) + (a isa Dagger.ChunkView ? prod(length, a.slices) : prod(size(a.domain))) * sizeof(T)
                 end
             end
-            return total
-        end
-        function logged_run(cbt)
-            Dagger.enable_logging!(; timeline=true, all_task_deps=false, tasknames=false)
-            try
-                C, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, cast_before_transfer=cbt)
-                return C, copied_bytes(Dagger.fetch_logs!())
-            finally
-                Dagger.disable_logging!()
-            end
+            return out
         end
         if length(procs()) > 1
-            C0, b0 = logged_run(false)
-            C1, b1 = logged_run(true)
-            @test b1 < b0
-            for C in (C0, C1)
-                L = host_L(C)
-                @test norm(A - L * L') / norm(A) <= RESIDUAL_C * 1e-6
+            Dagger.enable_logging!(; timeline=true, all_task_deps=false, tasknames=false)
+            local bytes
+            C, pmap = try
+                Dagger.cholesky_mp!(copy(DA); accuracy=1e-6)
+            finally
+                bytes = copied_bytes(Dagger.fetch_logs!())
+                Dagger.disable_logging!()
+            end
+            L = host_L(C)
+            @test norm(A - L * L') / norm(A) <= RESIDUAL_C * 1e-6
+            # Whether anything crosses memory spaces is the scheduler's choice:
+            # after the earlier testsets its estimates can keep every task on
+            # the driver. When tiles did move, demoted ones moved as shadows.
+            # (The deterministic check is the read log below; the measured
+            # bytes come from benchmark/mp_bytes_by_type.jl in a fresh process.)
+            if isempty(bytes)
+                @info "no tile crossed memory spaces in this run; bytes check skipped"
+            else
+                @test any(T !== Float64 && v > 0 for (T, v) in bytes)
             end
         else
             @test_skip "needs Distributed workers to move data between memory spaces"
         end
     end
 
+    @testset "demoted tiles are read only at their planned precision" begin
+        # No update reads the Float64 original of a demoted tile (Step 1); the
+        # driver decides every read's precision when it builds the graph
+        for acc in (1e-4, 1e-6, 1e-8), lat in ((Float64, Float32, Float16), (Float64, Core.BFloat16, Float16))
+            log = Tuple{Symbol,Int,Int,DataType}[]
+            Dagger.MP_READ_LOG[] = log
+            C, pmap = try
+                Dagger.cholesky_mp!(copy(DA); accuracy=acc, lattice=lat)
+            finally
+                Dagger.MP_READ_LOG[] = nothing
+            end
+            @test !isempty(log)
+            @test all(((_, m, k, T),) -> T === pmap[m, k], log)
+            @test any(!=(Float64), pmap)
+        end
+    end
+
+    @testset "update wrapper keeps every declared output current" begin
+        # I3: inputs of any lattice pair are converted in scratch; the InOut
+        # target is updated at its own declared type and the inputs untouched
+        Ah = rand(Float16, 16, 16); Bh = Core.BFloat16.(rand(16, 16))
+        A0, B0 = copy(Ah), copy(Bh)
+        for TC in (Float64, Float32, Float16)
+            C = TC.(rand(16, 16)); C0 = Float64.(C)
+            Dagger.mp_gemm_task!('N', 'T', -1.0, Ah, Bh, 1.0, C, Float16, Core.BFloat16)
+            @test eltype(C) === TC
+            ref = C0 .- Float64.(Float32.(Ah)) * Float64.(Float32.(Float16.(Bh)))'
+            @test isapprox(Float64.(C), ref; rtol=TC === Float16 ? 1e-2 : 1e-5)
+            @test Ah == A0 && Bh == B0
+        end
+        # The kernel table: native pairs stay, others go to the higher type
+        tab = Dagger._mp_kernel_table(Ah)
+        @test Dagger._mp_kernel_inputs(tab, Float16, Float16) === Float16
+        @test Dagger._mp_kernel_inputs(tab, Core.BFloat16, Float16) === Float16
+        @test Dagger._mp_kernel_inputs(tab, Float64, Float16) === Float64
+        @test Dagger._mp_kernel_inputs(tab, Float32, Core.BFloat16) === Float32
+        @test Dagger._mp_kernel_inputs(tab, Dagger.TF32, Float16) === Dagger.TF32
+        # a mixed 16-bit pair outside Float16's range goes to Float32, not Float16
+        @test Dagger._mp_kernel_inputs(tab, Core.BFloat16, Float16, false) === Float32
+        @test Dagger._mp_kernel_inputs(tab, Float16, Float16, false) === Float16
+        @test Dagger._mp_fits16(1.0, 2.0) && !Dagger._mp_fits16(1.0, 2.0e4)
+    end
+
     @testset "precision-copy cache" begin
         # The cache changes how many cast-up conversions run, not their values
-        for cbt in (false, true)
+        let
             c0 = Dagger.MP_CONVERSIONS[]
-            C0, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, cast_before_transfer=cbt, shadow_cache=false)
+            C0, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=false)
             n_off = Dagger.MP_CONVERSIONS[] - c0
             c1 = Dagger.MP_CONVERSIONS[]
-            C1, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, cast_before_transfer=cbt, shadow_cache=true)
+            C1, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=true)
             n_on = Dagger.MP_CONVERSIONS[] - c1
             # Counters are per process; with workers, conversions are spread out
             length(procs()) == 1 && @test n_on <= n_off
@@ -250,14 +305,8 @@ end
         end
     end
 
-    @testset "fused demotion is bit-identical" begin
-        # Same kernels and inputs, one task instead of two
-        for acc in (1e-4, 1e-8)
-            C0, p0 = Dagger.cholesky_mp!(copy(DA); accuracy=acc, fuse_demote=false)
-            C1, p1 = Dagger.cholesky_mp!(copy(DA); accuracy=acc, fuse_demote=true)
-            @test p1 == p0
-            @test host_L(C1) == host_L(C0)
-        end
+    @testset "cast_before_transfer=false is rejected" begin
+        @test_throws ArgumentError Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, cast_before_transfer=false)
     end
 
     @testset "precision-copy cache is bounded" begin
@@ -298,11 +347,6 @@ end
         lat = (Float64, Core.BFloat16, Float16)
         # The CPU default keeps Float32
         @test Dagger._mp_default_lattice(DA) == (Float64, Float32, Float16)
-        # Pair rule: only two different 16-bit types, within Float16's range
-        @test Dagger._mp_pair16(Core.BFloat16, Float16, 1.0, 1.0)
-        @test !Dagger._mp_pair16(Float16, Float16, 1.0, 1.0)
-        @test !Dagger._mp_pair16(Float32, Float16, 1.0, 1.0)
-        @test !Dagger._mp_pair16(Core.BFloat16, Float16, 1e5, 1.0)
         for acc in (1e-4, 1e-6, 1e-8)
             C, pmap = Dagger.cholesky_mp!(copy(DA); accuracy=acc, lattice=lat)
             L = host_L(C)

@@ -1,0 +1,97 @@
+[ Info: No functional GPU: CUDA tests skipped
+ERROR: LoadError: Some tests did not pass: 1179 passed, 1 failed, 1 errored, 0 broken.
+in expression starting at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/run_test_matrix.jl:22
+cast before transfer moves fewer bytes: Test Failed at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:227
+  Expression: b1 < b0
+   Evaluated: 0 < 0
+
+Stacktrace:
+ [1] top-level scope
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:110
+ [2] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+ [3] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:199 [inlined]
+ [4] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+ [5] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:227 [inlined]
+ [6] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:680 [inlined]
+demoted operand tiles are read only at their planned precision: Error During Test at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/gemm_mp.jl:60
+  Got exception outside of a @test
+  UndefVarError: `MP_READ_LOG` not defined in `Dagger`
+  Suggestion: check for spelling errors or missing imports.
+  Stacktrace:
+    [1] getproperty(x::Module, f::Symbol)
+      @ Base ./Base_compiler.jl:47
+    [2] top-level scope
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/gemm_mp.jl:11
+    [3] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+    [4] macro expansion
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/gemm_mp.jl:61 [inlined]
+    [5] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+    [6] macro expansion
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/gemm_mp.jl:62 [inlined]
+    [7] include(mapexpr::Function, mod::Module, _path::String)
+      @ Base ./Base.jl:307
+    [8] macro expansion
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/run_test_matrix.jl:25 [inlined]
+    [9] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+   [10] macro expansion
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/run_test_matrix.jl:25 [inlined]
+   [11] macro expansion
+      @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+   [12] top-level scope
+      @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/run_test_matrix.jl:23
+   [13] include(mod::Module, _path::String)
+      @ Base ./Base.jl:306
+   [14] exec_options(opts::Base.JLOptions)
+      @ Base ./client.jl:317
+   [15] _start()
+      @ Base ./client.jl:550
+Test Summary:                                                        | Pass  Fail  Error  Total      Time
+mixed-precision test matrix, 2 workers                               | 1179     1      1   1181  10m34.6s
+  core.jl                                                            |  853                 853   1m53.4s
+  cholesky.jl                                                        |   82                  82   5m47.1s
+  cholesky_mp.jl                                                     |  227     1           228   2m36.3s
+    tile_frobenius_norms                                             |   32                  32      1.0s
+    norm of DArrays not built by tasks                               |    5                   5      0.3s
+    precision_map                                                    |   18                  18      1.4s
+    cholesky_mp!                                                     |  172     1           173   2m33.0s
+      no demotion is bit-identical to _chol!                         |    4                   4      8.6s
+      accuracy 0.0001                                                |    4                   4     10.9s
+      accuracy 1.0e-6                                                |    4                   4      0.1s
+      accuracy 1.0e-8                                                |    4                   4      0.1s
+      static layout baseline, accuracy 0.0001                        |    2                   2      7.8s
+      static layout baseline, accuracy 1.0e-6                        |    2                   2      0.1s
+      static layout baseline, accuracy 1.0e-8                        |    2                   2      0.9s
+      TF32 lattice entry, accuracy 0.0001                            |    4                   4     14.9s
+      TF32 lattice entry, accuracy 1.0e-6                            |    4                   4      0.5s
+      TF32 lattice entry, accuracy 1.0e-8                            |    4                   4      0.4s
+      syrk updates only the lower triangle                           |    4                   4      0.7s
+      recheck_on_factor, accuracy 0.0001                             |   32                  32      6.1s
+      recheck_on_factor, accuracy 1.0e-6                             |   32                  32      0.2s
+      recheck_on_factor, accuracy 1.0e-8                             |   32                  32      0.1s
+      cast before transfer moves fewer bytes                         |    2     1             3     10.6s
+      precision-copy cache                                           |    4                   4      7.5s
+      fused demotion is bit-identical                                |    4                   4      2.8s
+      precision-copy cache is bounded                                |   12                  12      1.3s
+      GPU lattice: Float64, BFloat16, Float16                        |   10                  10      6.4s
+      criterion=:product removes the Float32-product error           |    4                   4   1m06.6s
+      non-SPD input surfaces as PosDefException                      |    2                   2      4.9s
+  gemm_mp.jl                                                         |   17            1     18     17.2s
+    gemm_mp!                                                         |   17            1     18     17.1s
+      nothing demoted is bit-identical to mul!                       |    2                   2      8.2s
+      accuracy 0.0001                                                |    3                   3      3.7s
+      accuracy 1.0e-6                                                |    3                   3      0.3s
+      accuracy 1.0e-8                                                |    3                   3      0.2s
+      lattice with BFloat16 and TF32                                 |    1                   1      1.2s
+      cast before transfer and the shadow cache                      |    3                   3      2.1s
+      demoted operand tiles are read only at their planned precision |                 1      1      0.8s
+      rectangular tile grid                                          |    2                   2      0.4s
+RNG of the outermost testset: Xoshiro(0x8a7d057359068605, 0x12fe6989e03affa2, 0xd2a7213b757a4ba7, 0xf252a4561a910d04, 0x80fe6694ff125a4a)
+exit=1

@@ -1,0 +1,51 @@
+Precompiling packages...
+   3331.1 ms  ✓ Atomix
+   8977.2 ms  ✓ KernelAbstractions
+   1790.6 ms  ✓ KernelAbstractions → LinearAlgebraExt
+   2413.1 ms  ✓ KernelAbstractions → SparseArraysExt
+   3977.3 ms  ✓ NextLA
+ 147887.1 ms  ✓ Dagger
+   7368.9 ms  ✓ Dagger → DistributionsExt
+   7756.1 ms  ✓ Dagger → SparseArraysExt
+  8 dependencies successfully precompiled in 200 seconds. 95 already precompiled.
+Precompiling packages...
+   4279.4 ms  ✓ BFloat16s
+  1 dependency successfully precompiled in 4 seconds. 2 already precompiled.
+Precompiling packages...
+   1172.9 ms  ✓ LLVM → BFloat16sExt
+  1 dependency successfully precompiled in 2 seconds. 11 already precompiled.
+Precompiling packages...
+   1399.5 ms  ✓ Accessors → TestExt
+  1 dependency successfully precompiled in 2 seconds. 21 already precompiled.
+Precompiling packages...
+   3458.0 ms  ✓ Distributions → DistributionsTestExt
+  1 dependency successfully precompiled in 5 seconds. 65 already precompiled.
+Precompiling packages...
+   8440.4 ms  ✓ GPUArrays
+  39025.1 ms  ✓ PrettyTables
+ 116904.8 ms  ✓ CUDACore
+   6699.8 ms  ✓ Atomix → AtomixCUDACoreExt
+   9415.8 ms  ✓ cuFFT
+  11349.5 ms  ✓ cuRAND
+  14990.7 ms  ✓ cuSPARSE
+  18223.3 ms  ✓ NVML
+  20572.2 ms  ✓ CUPTI
+  21260.4 ms  ✓ cuBLAS
+  13493.4 ms  ✓ cuSOLVER
+  23306.1 ms  ✓ CUDATools
+   9558.1 ms  ✓ CUDA
+  13 dependencies successfully precompiled in 204 seconds. 97 already precompiled.
+Precompiling packages...
+   6397.5 ms  ✓ CUDACore → SpecialFunctionsExt
+  1 dependency successfully precompiled in 9 seconds. 92 already precompiled.
+Precompiling packages...
+   5095.4 ms  ✓ Dagger → AbstractFFTsExt
+  1 dependency successfully precompiled in 8 seconds. 104 already precompiled.
+Precompiling packages...
+  15060.5 ms  ✓ Dagger → CUDAExt
+  13493.2 ms  ✓ Dagger → CUDASparseArraysExt
+  2 dependencies successfully precompiled in 33 seconds. 173 already precompiled.
+[ Info: No functional GPU: CUDA tests skipped
+Test Summary:                          | Pass  Broken  Total     Time
+mixed-precision test matrix, 0 workers | 1182       1   1183  8m03.2s
+exit=0

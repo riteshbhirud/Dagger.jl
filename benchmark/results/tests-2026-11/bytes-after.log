@@ -1,0 +1,2 @@
+after acc=1e-04 demoted=28 residual/acc=0.0231  bytes: Float16=1.19 MiB  Float32=0.94 MiB  Float64=2.0 MiB
+after acc=1e-06 demoted=28 residual/acc=0.0853  bytes: Float16=0.88 MiB  Float32=1.56 MiB  Float64=2.0 MiB

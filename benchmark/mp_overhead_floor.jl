@@ -60,9 +60,9 @@ function run_dagger(v, D)
             info == 0 || error("Float64 Cholesky failed (info=$info)")
             parent(L), nothing
         elseif v == "mp"
-            C, p, _ = Dagger.cholesky_mp!(D; accuracy=ACC, lattice=LATTICE, fuse_demote=false); C.factors, p
+            C, p, _ = Dagger.cholesky_mp!(D; accuracy=ACC, lattice=LATTICE); C.factors, p
         elseif v == "mp_fused"
-            C, p, _ = Dagger.cholesky_mp!(D; accuracy=ACC, lattice=LATTICE, fuse_demote=true); C.factors, p
+            C, p, _ = Dagger.cholesky_mp!(D; accuracy=ACC, lattice=LATTICE); C.factors, p
         end
     end
     wait.(F.chunks); CUDA.synchronize()
@@ -126,7 +126,8 @@ function floor_mp!(T; acc::Bool=true)
     tick(s) = (counts[s] = get(counts, s, 0) + 1)
     # The tile norms as `cholesky_mp!` computes them: one batched call
     tick(:norm); sq = reshape(Dagger._tiles_norm_sq(vec(T)...), size(T))
-    pmap = Dagger.precision_map(sqrt.(sq), sqrt(sum(sq)), ACC; lattice=LATTICE)
+    pmap = Dagger.precision_map(sqrt.(sq), sqrt(sum(sq)), ACC; lattice=LATTICE,
+                                tile_elems=length(T[1, 1]))
     planned(m, k) = m > k ? pmap[m, k] : Float64
     use_shadow(m, k, other) = (p = planned(m, k); p !== Float64 && Dagger._mp_key(p) <= Dagger._mp_key(other))
     used = Set{Tuple{Int,Int}}()

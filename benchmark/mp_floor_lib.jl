@@ -33,30 +33,22 @@ function floor_f64!(T)
     end
 end
 
-# `_cholesky_mp!` with default options (fused demote, no cast-before-transfer,
-# no cache): one batched tile-norm call, the precision map, shadows allocated
-# up front, then trsm+demote, syrk and gemm with the cast-up rule (and the
-# BFloat16 x Float16 pair rule). Returns the precision map. `pmap`, if given,
-# replaces the offline map: e.g. the runtime map of a `criterion=:product`
-# run, so the floor is that run's kernels (without its recheck tasks).
+# `_cholesky_mp!` with default options: one batched tile-norm call, the
+# precision map, a shadow per demoted tile, then trsm+demote, and syrk/gemm
+# through the same wrapper (`mp_syrk_task!`/`mp_gemm_task!`), reading every
+# demoted tile at its planned precision. Returns the precision map. `pmap`, if
+# given, replaces the offline map: e.g. the runtime map of a
+# `criterion=:product` run, so the floor is that run's kernels (without its
+# recheck tasks).
 function floor_mp!(T, accuracy, lattice; pmap=nothing)
     nt = size(T, 1)
     sq = reshape(Dagger._tiles_norm_sq(vec(T)...), size(T))
-    tn = sqrt.(sq)
-    pmap === nothing && (pmap = Dagger.precision_map(tn, sqrt(sum(sq)), accuracy; lattice))
+    pmap === nothing && (pmap = Dagger.precision_map(sqrt.(sq), sqrt(sum(sq)), accuracy; lattice,
+                                                    tile_elems=length(T[1, 1])))
     planned(m, k) = m > k ? pmap[m, k] : Float64
-    use_shadow(m, k, i, j) = (p = planned(m, k); q = planned(i, j);
-        p !== Float64 && (Dagger._mp_key(p) <= Dagger._mp_key(q) || Dagger._mp_pair16(p, q, tn[m, k], tn[i, j])))
-    used = Set{Tuple{Int,Int}}()
-    for k in 1:nt, n in k+1:nt
-        use_shadow(n, k, n, k) && push!(used, (n, k))
-        for m in n+1:nt
-            use_shadow(m, k, n, k) && push!(used, (m, k))
-            use_shadow(n, k, m, k) && push!(used, (n, k))
-        end
-    end
-    shadow = Dict(mk => Dagger._mp_alloc_shadow(planned(mk...), T[mk...]) for mk in used)
-    src(m, k, i, j) = use_shadow(m, k, i, j) ? (shadow[(m, k)], planned(m, k)) : (T[m, k], Float64)
+    shadow = Dict((m, k) => Dagger._mp_alloc_shadow(planned(m, k), T[m, k])
+                  for k in 1:nt for m in k+1:nt if planned(m, k) !== Float64)
+    src(m, k) = haskey(shadow, (m, k)) ? (shadow[(m, k)], planned(m, k)) : (T[m, k], Float64)
     for k in 1:nt
         floor_potrf!(T[k, k])
         for m in k+1:nt
@@ -64,19 +56,19 @@ function floor_mp!(T, accuracy, lattice; pmap=nothing)
             haskey(shadow, (m, k)) && Dagger.demote!(shadow[(m, k)], T[m, k])
         end
         for n in k+1:nt
-            a, pa = src(n, k, n, k)
+            a, pa = src(n, k)
             if pa === Float64
                 CUBLAS.syrk!('L', 'N', -1.0, a, 1.0, T[n, n])
             else
-                Dagger.mp_syrk!('L', 'N', -1.0, a, 1.0, T[n, n], pa === Dagger.TF32)
+                Dagger.mp_syrk_task!('L', 'N', -1.0, a, 1.0, T[n, n], pa)
             end
             for m in n+1:nt
-                a, pa = src(m, k, n, k)
-                b, pb = src(n, k, m, k)
+                a, pa = src(m, k)
+                b, pb = src(n, k)
                 if pa === Float64 && pb === Float64
                     CUBLAS.gemm!('N', 'T', -1.0, a, b, 1.0, T[m, n])
                 else
-                    Dagger.mp_gemm!('N', 'T', -1.0, a, b, 1.0, T[m, n], pa === Dagger.TF32 && pb === Dagger.TF32)
+                    Dagger.mp_gemm_task!('N', 'T', -1.0, a, b, 1.0, T[m, n], pa, pb)
                 end
             end
         end
@@ -114,37 +106,32 @@ function floor_gemm_f64!(TC, TA, TB)
 end
 
 # `gemm_mp!` with default options: batched tile norms, both precision maps,
-# shadows allocated up front, every demotion, then the products with the
-# cast-up rule. Returns (pmapA, pmapB).
+# a shadow per demoted operand tile, every demotion, then the products through
+# `mp_gemm_task!`. Returns (pmapA, pmapB).
 function floor_gemm_mp!(TC, TA, TB, accuracy, lattice)
     mt, nt = size(TC); kt = size(TA, 2)
     NT = max(mt, kt, nt)
     sqA = reshape(Dagger._tiles_norm_sq(vec(TA)...), size(TA))
     sqB = reshape(Dagger._tiles_norm_sq(vec(TB)...), size(TB))
-    pA = Dagger.precision_map(sqrt.(sqA), sqrt(sum(sqA)), accuracy / 2; lattice, NT, pin_diagonal=false)
-    pB = Dagger.precision_map(sqrt.(sqB), sqrt(sum(sqB)), accuracy / 2; lattice, NT, pin_diagonal=false)
-    tA, tB = sqrt.(sqA), sqrt.(sqB)
-    use_shadow(p, other, np, nq) = p !== Float64 &&
-        (Dagger._mp_key(p) <= Dagger._mp_key(other) || Dagger._mp_pair16(p, other, np, nq))
-    usedA, usedB = Set{Tuple{Int,Int}}(), Set{Tuple{Int,Int}}()
-    for m in 1:mt, n in 1:nt, k in 1:kt
-        use_shadow(pA[m, k], pB[k, n], tA[m, k], tB[k, n]) && push!(usedA, (m, k))
-        use_shadow(pB[k, n], pA[m, k], tB[k, n], tA[m, k]) && push!(usedB, (k, n))
-    end
-    shA = Dict(ij => Dagger._mp_alloc_shadow(pA[ij...], TA[ij...]) for ij in usedA)
-    shB = Dict(ij => Dagger._mp_alloc_shadow(pB[ij...], TB[ij...]) for ij in usedB)
-    foreach(((ij, s),) -> Dagger.demote!(s, TA[ij...]), shA)
-    foreach(((ij, s),) -> Dagger.demote!(s, TB[ij...]), shB)
+    pA = Dagger.precision_map(sqrt.(sqA), sqrt(sum(sqA)), accuracy / 2; lattice, NT, pin_diagonal=false,
+                              tile_elems=length(TA[1, 1]))
+    pB = Dagger.precision_map(sqrt.(sqB), sqrt(sum(sqB)), accuracy / 2; lattice, NT, pin_diagonal=false,
+                              tile_elems=length(TB[1, 1]))
+    shA = Dict(ij => Dagger._mp_alloc_shadow(pA[ij], TA[ij]) for ij in CartesianIndices(pA) if pA[ij] !== Float64)
+    shB = Dict(ij => Dagger._mp_alloc_shadow(pB[ij], TB[ij]) for ij in CartesianIndices(pB) if pB[ij] !== Float64)
+    foreach(((ij, s),) -> Dagger.demote!(s, TA[ij]), shA)
+    foreach(((ij, s),) -> Dagger.demote!(s, TB[ij]), shB)
     for d in 0:mt-1, n in 1:nt
         m = mod(n - 1 + d, mt) + 1
         for k in 1:kt
             beta = k == 1 ? 0.0 : 1.0
-            a, pa = use_shadow(pA[m, k], pB[k, n], tA[m, k], tB[k, n]) ? (shA[(m, k)], pA[m, k]) : (TA[m, k], Float64)
-            b, pb = use_shadow(pB[k, n], pA[m, k], tB[k, n], tA[m, k]) ? (shB[(k, n)], pB[k, n]) : (TB[k, n], Float64)
+            ia, ib = CartesianIndex(m, k), CartesianIndex(k, n)
+            a, pa = haskey(shA, ia) ? (shA[ia], pA[ia]) : (TA[ia], Float64)
+            b, pb = haskey(shB, ib) ? (shB[ib], pB[ib]) : (TB[ib], Float64)
             if pa === Float64 && pb === Float64
                 CUBLAS.gemm!('N', 'N', 1.0, a, b, beta, TC[m, n])
             else
-                Dagger.mp_gemm!('N', 'N', 1.0, a, b, beta, TC[m, n], pa === Dagger.TF32 && pb === Dagger.TF32)
+                Dagger.mp_gemm_task!('N', 'N', 1.0, a, b, beta, TC[m, n], pa, pb)
             end
         end
     end

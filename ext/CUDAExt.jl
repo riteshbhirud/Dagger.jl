@@ -1267,6 +1267,20 @@ function Dagger._mp_default_lattice(proc::CuArrayDeviceProc)
     return (Float64, Float32, Float16)
 end
 
+# The update kernels `Dagger.mp_gemm!`/`mp_syrk!` run natively on device
+# tiles (see `Dagger._mp_kernel_table`): 16-bit x 16-bit of one type as
+# `gemmEx` with CUBLAS_COMPUTE_32F, Float32 as `sgemm` (TF32 tensor-core math
+# for TF32 tiles), Float64 as `dgemm`. Every other pair is promoted to the
+# higher of the two before the kernel.
+const _MP_CUDA_KERNELS = Dict{Tuple{DataType,DataType},Symbol}(
+    (Float64, Float64) => :dgemm, (Float32, Float32) => :sgemm, (Dagger.TF32, Dagger.TF32) => :sgemm_tf32,
+    (Float16, Float16) => :gemmEx_f16_acc32,
+    ((T, T) => :gemmEx_bf16_acc32 for T in Dagger._MP_BF16)...)
+Dagger._mp_kernel_table(::CuArray) = _MP_CUDA_KERNELS
+# Scratch copies are released by the task that used them, on Dagger's stream
+# for the device, so the free is ordered after the kernel that read them
+Dagger._mp_scratch_free!(Y::CuArray) = (CUDA.unsafe_free!(Y); nothing)
+
 # Shadow-cache budget and release for device copies (see
 # `Dagger._mp_cached_convert`): 25% of the device's memory, at most its free
 # memory. A released copy may still be read by kernels queued on Dagger's

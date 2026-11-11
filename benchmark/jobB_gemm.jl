@@ -10,13 +10,12 @@
 #                       all visible devices; no floor, transfer accounting on)
 #   DAGGER_MP_NS / _TILES / _ACCS / _LATTICE / _PASS / _REPS / _PROFILE as in
 #                       benchmark/jobA_cholesky.jl
-#   DAGGER_MP_VARIANTS  subset of f64,f32,mp,mp_cbt,mp_cache (default all), or
+#   DAGGER_MP_VARIANTS  subset of f64,f32,mp,mp_cache (default all), or
 #                       f64_emulated alone (own process; see jobA_cholesky.jl)
 #
 # Variants: f64 / f32 are Dagger's `mul!` on Float64 / Float32 tiles; mp is
-# `gemm_mp!` with defaults; mp_cbt reads every demoted operand from its shadow
-# (cast-before-transfer: the GEMM counterpart of the static layout, since
-# operands are never updated); mp_cache adds the precision-copy cache. There
+# `gemm_mp!` with defaults (every demoted operand is read from its shadow at
+# its planned precision); mp_cache adds the precision-copy cache. There
 # is no recheck variant: GEMM has no factor to re-check.
 #
 # A = Gaussian kernel (length 0.1), B = Gaussian kernel (length 0.05), so tile
@@ -30,7 +29,7 @@ const NGPU = parse(Int, get(ENV, "DAGGER_MP_NGPU", "1"))
 const NS = envlist("DAGGER_MP_NS", "16384,32768", s -> parse(Int, s))
 const TILES = envlist("DAGGER_MP_TILES", "1024,2048,4096", s -> parse(Int, s))
 const ACCS = envlist("DAGGER_MP_ACCS", "1e-4,1e-6,1e-8", s -> parse(Float64, s))
-const VARIANTS = envlist("DAGGER_MP_VARIANTS", "f64,f32,mp,mp_cbt,mp_cache", String)
+const VARIANTS = envlist("DAGGER_MP_VARIANTS", "f64,f32,mp,mp_cache", String)
 const REPS = parse(Int, get(ENV, "DAGGER_MP_REPS", "3"))
 const PROFILE = get(ENV, "DAGGER_MP_PROFILE", "1") == "1" && NGPU == 1
 const OUT = ARGS[1]
@@ -71,11 +70,9 @@ function run_on(v, A, B, C, acc)
         if v in UNIFORM
             mul!(C, A, B)
         elseif v == "mp"
-            Dagger.gemm_mp!(C, A, B; accuracy=acc, lattice=LATTICE, cast_before_transfer=false, shadow_cache=false)
-        elseif v == "mp_cbt"
-            Dagger.gemm_mp!(C, A, B; accuracy=acc, lattice=LATTICE, cast_before_transfer=true, shadow_cache=false)
+            Dagger.gemm_mp!(C, A, B; accuracy=acc, lattice=LATTICE, shadow_cache=false)
         elseif v == "mp_cache"
-            Dagger.gemm_mp!(C, A, B; accuracy=acc, lattice=LATTICE, cast_before_transfer=false, shadow_cache=true)
+            Dagger.gemm_mp!(C, A, B; accuracy=acc, lattice=LATTICE, shadow_cache=true)
         else
             error("unknown variant $v")
         end
