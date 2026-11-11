@@ -102,6 +102,7 @@ function _gemm_mp!(C, A, B, accuracy, lattice, shadow_cache)
             end
         end
     end
+    _mp_release_shadows!(shadows)
     return C, pmapA, pmapB
 end
 

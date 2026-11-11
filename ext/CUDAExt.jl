@@ -1277,9 +1277,15 @@ const _MP_CUDA_KERNELS = Dict{Tuple{DataType,DataType},Symbol}(
     (Float16, Float16) => :gemmEx_f16_acc32,
     ((T, T) => :gemmEx_bf16_acc32 for T in Dagger._MP_BF16)...)
 Dagger._mp_kernel_table(::CuArray) = _MP_CUDA_KERNELS
-# Scratch copies are released by the task that used them, on Dagger's stream
-# for the device, so the free is ordered after the kernel that read them
-Dagger._mp_scratch_free!(Y::CuArray) = (CUDA.unsafe_free!(Y); nothing)
+# Pool (see src/array/mp_pool.jl): device buffers are allocated on the
+# device of `like`; idle pool bytes on a device stay below a quarter of its
+# free memory. Scratch copies go back to the pool (`Dagger._mp_scratch_free!`
+# is the generic `mp_release!`): the next user enqueues on the same per-device
+# stream, after the kernels that read them.
+Dagger._mp_pool_alloc(::Type{T}, like::CuArray, dims) where T =
+    CUDA.device!(() -> similar(like, T, dims), CUDA.device(like))
+Dagger._mp_pool_watermark(Y::CuArray) =
+    CUDA.device!(() -> CUDA.free_memory() ÷ 4, CUDA.device(Y))
 
 # Budget and release for retained device copies (see
 # `Dagger._mp_versioned_read`): 25% of the device's memory, at most its free

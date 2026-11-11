@@ -399,6 +399,55 @@ end
         end
     end
 
+    @testset "buffer pool" begin
+        like = zeros(Float64, 4, 4)
+        a = Dagger.mp_acquire(Float32, like); b = Dagger.mp_acquire(Float32, like)
+        @test a !== b && size(a) == (4, 4) && eltype(a) == Float32
+        @test Dagger.mp_pool_is_inuse(a)
+        Dagger.mp_release!(a)
+        @test !Dagger.mp_pool_is_inuse(a)
+        @test_throws ErrorException Dagger.mp_release!(a)       # released twice
+        c = Dagger.mp_acquire(Float32, like)
+        @test c === a                                            # reused
+        d = Dagger.mp_acquire(Float32, like)
+        @test d !== b && d !== c                                 # in-use buffers are never handed out
+        foreach(Dagger.mp_release!, (b, c, d))
+        try
+            Dagger.MP_POOL_WATERMARK_OVERRIDE[] = 2 * 16 * 4     # two 4x4 Float32 buffers
+            s0 = Dagger.MP_POOL_SHRINKS[]
+            xs = [Dagger.mp_acquire(Float32, like) for _ in 1:4]
+            foreach(Dagger.mp_release!, xs)
+            @test Dagger.mp_pool_stats().idle[Dagger.memory_space(like)] <= 2 * 16 * 4
+            @test Dagger.MP_POOL_SHRINKS[] > s0
+        finally
+            Dagger.MP_POOL_WATERMARK_OVERRIDE[] = -1
+        end
+        # The host watermark follows the job's cgroup limit, not the node's memory
+        @test Dagger._mp_host_free() <= Sys.free_memory()
+    end
+
+    @testset "I5 (host): no pool buffer outlives its call" begin
+        # (no remotecall to self: AGENTS.md lesson 27)
+        onall(f) = [p == myid() ? f() : remotecall_fetch(f, p) for p in procs()]
+        ninuse() = onall(() -> Dagger.mp_pool_stats().ninuse)
+        n0 = ninuse()
+        a0 = Dagger.MP_POOL_ALLOCS[]
+        C0, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6)
+        a1 = Dagger.MP_POOL_ALLOCS[]
+        for _ in 1:4
+            C, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6)
+            @test host_L(C) == host_L(C0)
+        end
+        a2 = Dagger.MP_POOL_ALLOCS[]
+        Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=true)
+        Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, recheck_on_factor=true)
+        Dagger.gemm_mp!(zeros(Blocks(bs, bs), Float64, n, n), DA, DA; accuracy=1e-6)
+        @test ninuse() == n0
+        # One process: the four repeated calls mostly reuse the first call's
+        # buffers (a few more scratch buffers may be in flight at once)
+        length(procs()) == 1 && @test a2 - a1 <= (a1 - a0) ÷ 2
+    end
+
     @testset "GPU lattice: Float64, BFloat16, Float16" begin
         lat = (Float64, Core.BFloat16, Float16)
         # The CPU default keeps Float32

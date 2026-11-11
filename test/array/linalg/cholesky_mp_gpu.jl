@@ -67,6 +67,27 @@ end
             @test Float64.(Array(C)) ≈ ref rtol=(Ta === Tb === Float16 || TC === Float32 ? 1e-3 : 1e-2)
         end
     end
+    @testset "I5: no device memory growth over 20 calls" begin
+        n, bs = 4096, 512
+        A = gpu_mp_kernel_spd(n)
+        mk() = Dagger.with_options(; scope=gscope) do
+            D = zeros(Blocks(bs, bs), Float64, n, n)
+            copyto!(D, distribute(A, Blocks(bs, bs)))
+            D
+        end
+        settle() = (GC.gc(true); CUDA.synchronize(); CUDA.reclaim(); CUDA.used_memory())
+        used = Int[]
+        for call in 1:20
+            Dagger.with_options(; scope=gscope) do
+                Dagger.cholesky_mp!(mk(); accuracy=1e-6, lattice)
+            end
+            push!(used, settle())
+        end
+        # After the pool has filled (call 2), used memory must not grow by
+        # more than one tile
+        @test maximum(used[3:end]) - used[2] <= bs * bs * sizeof(Float64)
+        @test Dagger.mp_pool_stats().ninuse == 0
+    end
     @testset "16-bit device kernels" begin
         for T16 in (Float16, MP_BF16...)
             A = CUDA.CuArray(rand(Float32, 64, 32))

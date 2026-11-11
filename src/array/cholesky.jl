@@ -331,16 +331,17 @@ end
 # is, else a scratch copy (a versioned copy when `cache`), handed
 # back with `_mp_unscratch!` after the kernel is enqueued.
 _mp_scratch(S, X, cache::Bool) =
-    eltype(X) === S ? X : cache ? _mp_versioned_read(S, X) : _mp_convert(S, X)
+    eltype(X) === S ? X : cache ? _mp_versioned_read(S, X) : _mp_pool_convert(S, X)
 function _mp_unscratch!(S, X, Y, cache::Bool)
     Y === X && return nothing
     cache && _mp_versions_holds(S, X, Y) && return nothing
     _mp_scratch_free!(Y)
     return nothing
 end
-# Release a scratch copy from inside the task that used it. Host arrays are
-# left to the GC; CUDAExt frees device copies (stream-ordered after the kernel).
-_mp_scratch_free!(Y) = nothing
+# Release a scratch copy from inside the task that used it, back to the pool
+# (`mp_release!`). On a GPU its next user enqueues on the same per-device
+# stream, so reuse is ordered after the kernel that read it.
+_mp_scratch_free!(Y) = mp_release!(Y)
 
 """
     mp_gemm_task!(transA, transB, alpha, A, B, beta, C, pa, pb, cache=false, fits16=true)
@@ -466,6 +467,15 @@ function _mp_convert(::Type{T}, X) where T
     _mp_count_conversion!()
     return T.(X)
 end
+# `X` converted to `T` into a buffer from the pool (`mp_acquire`); the caller
+# hands it back with `mp_release!`.
+function _mp_pool_convert(::Type{T}, X) where T
+    eltype(X) === T && return X
+    _mp_count_conversion!()
+    Y = mp_acquire(T, X)
+    Y .= X
+    return Y
+end
 
 mutable struct _MPEntry
     buf::Any        # `nothing` when no buffer is held for this type
@@ -488,7 +498,8 @@ const _MP_NRECORDS = Threads.Atomic{Int}(0)       # fast path for writers when n
 # unless the backend defines a budget (CUDAExt does).
 _mp_cache_budget(Y) = 0
 _mp_cache_budget(Y::Array) = min(Int(Sys.total_memory()) ÷ 4, Int(Sys.free_memory()))
-# Release a retained copy. Host arrays are left to the GC.
+# Free a buffer for real (the pool shrinking). Host arrays are left to the GC;
+# CUDAExt frees device buffers after the stream that may still read them.
 _mp_cache_free!(Y) = nothing
 # A fixed budget in bytes for every memory space when >= 0 (tests, benchmarks)
 const MP_CACHE_BUDGET_OVERRIDE = Ref{Int}(-1)
@@ -531,7 +542,7 @@ function _mp_versioned_read(::Type{S}, X) where S
             e.version = r.written
             return e.buf
         end
-        Y = _mp_convert(S, src)
+        Y = _mp_pool_convert(S, src)
         nb = sizeof(Y)
         space = memory_space(Y)
         keep = @lock _MP_VERSIONS_LOCK begin
@@ -596,7 +607,7 @@ function _mp_versions_clear!()
         _MP_NRECORDS[] = 0
         ys
     end
-    foreach(_mp_cache_free!, freed)
+    foreach(mp_release!, freed)   # retained copies came from the pool
     return nothing
 end
 function _mp_versions_clear_everywhere!()
@@ -673,9 +684,38 @@ end
 # `_MPSel` requests a recheck selector (`_mp_alloc_sel`) instead of a shadow
 struct _MPSel end
 _mp_alloc_shadow(::Type{_MPSel}, x) = _mp_alloc_sel(x)
+# Shadows of the dynamic paths come from the pool (`mp_acquire`) and go back
+# to it when their region has returned (`_mp_release_shadows!`); selectors and
+# the static layout's tiles are plain allocations.
+_mp_pool_shadow(::Type{T}, x) where T = mp_acquire(_mp_storage(T), x)
+_mp_pool_shadow(::Type{_MPSel}, x) = _mp_alloc_sel(x)
 _mp_alloc_shadows_local(reqs) =
-    Chunk[with_context(() -> tochunk(_mp_alloc_shadow(T, poolget(c.handle)), c.processor), c.processor)
+    Chunk[with_context(() -> tochunk(_mp_pool_shadow(T, poolget(c.handle)), c.processor), c.processor)
           for (c, T) in reqs]
+
+# Hand pooled shadows back, on the workers that hold them, once the region
+# that used them has returned: Datadeps has then finished every task and
+# written every replica back, so nothing reads or writes them any more. (On a
+# GPU, kernels still queued on the device's stream are ordered before the next
+# user of the buffer, which enqueues on the same stream.) Not done when the
+# region throws: the buffers stay out of the pool.
+function _mp_release_shadows!(chunks)
+    byworker = Dict{Int,Vector{Chunk}}()
+    for c in chunks
+        push!(get!(Vector{Chunk}, byworker, root_worker_id(c.handle)), c)
+    end
+    for (w, cs) in byworker
+        w == myid() ? _mp_release_shadows_local(cs) : remotecall_wait(_mp_release_shadows_local, w, cs)
+    end
+    return nothing
+end
+function _mp_release_shadows_local(cs)
+    for c in cs
+        b = poolget(c.handle)
+        mp_pool_is_inuse(b) && mp_release!(b)
+    end
+    return nothing
+end
 
 # `trsm` followed by the demotion of its result, as one task, so the
 # conversion runs on the device that produced the Float64 tile and only the
@@ -859,6 +899,7 @@ function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice, shadow_
                     end
                 end
             end
+            _mp_release_shadows!(collect(values(shadow)))
         end
     catch err
         err isa DTaskFailedException || rethrow()
@@ -1039,6 +1080,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                 end
             end
 
+            _mp_release_shadows!(reduce(vcat, values(shadows); init=Chunk[]))
             runtime_map = copy(pmap)
             for ((m, k), sel) in sels
                 i = _mp_sel(fetch(sel))

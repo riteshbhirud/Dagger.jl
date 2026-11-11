@@ -1,0 +1,5 @@
+[ Info: no tile crossed memory spaces in this run; bytes check skipped
+[ Info: No functional GPU: CUDA tests skipped
+Test Summary:                          | Pass  Total     Time
+mixed-precision test matrix, 2 workers | 1279   1279  9m53.3s
+exit=0

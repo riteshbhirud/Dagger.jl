@@ -1,0 +1,4 @@
+[ Info: No functional GPU: CUDA tests skipped
+Test Summary:                          | Pass  Broken  Total     Time
+mixed-precision test matrix, 0 workers | 1281       1   1282  9m18.7s
+exit=0

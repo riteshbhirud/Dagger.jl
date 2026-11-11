@@ -13,3 +13,19 @@
 **Needed.** A per-region placement option, such as round-robin or a fixed processor per tile, so a test can force data movement.
 
 **Workaround.** The bytes check in the test runs only when copies happened. The deterministic invariant (no update reads a demoted tile's Float64 original) is checked through `MP_READ_LOG`, and the bytes are measured by the benchmark script.
+
+## Shadows allocated inside the producing task (Step 3)
+
+**Asked for.** Remove the up-front shadow preallocation: the `trsm` task that produces a demoted tile acquires its planned-precision copy, and the copy is released after its last reader.
+
+**Why it is not done.** A shadow is a Datadeps argument (`Out` in the `trsm`, `In` in the updates), so it must be a chunk when the region is planned, and Datadeps owns it until the region returns.
+- **Releasing early is unsafe.** At region end Datadeps writes back to the original buffer of any argument written on another memory space, and it may reuse slots across regions. So a buffer released before the region returns could be written into after another tile has acquired it.
+- **A holder object doesn't work.** Datadeps copies an argument by the memory spans of the object itself. For a struct pointing to a buffer, that would copy the pointer, not the data.
+- **Task results don't work either.** Returning the shadow as the `trsm` task's result (a `DTask` consumers read) moves it outside Datadeps: there is no replica reuse across devices, and none of the `:datadeps_copy` accounting that the Step 1 bytes measurement uses.
+
+**Done instead.**
+- Shadows come from the buffer pool (`mp_acquire`) when the region is set up and go back to it when the region returns (`_mp_release_shadows!`). Repeated calls reuse them, so memory doesn't grow (I5).
+- Scratch conversions and retained precision copies are acquired inside the task that uses them and released right after.
+- Peak memory within one call is unchanged by this; the Step 3 GPU job measures it against the preallocated version.
+
+**Needed from Datadeps.** A way to declare an argument that is allocated by its first writer, and a callback when its last reader in the region has finished. That would let a shadow's buffer go back to the pool after its column's updates. In right-looking Cholesky, column k's shadows are read only in step k.
