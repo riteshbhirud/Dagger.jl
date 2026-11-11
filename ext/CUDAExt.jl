@@ -1281,8 +1281,8 @@ Dagger._mp_kernel_table(::CuArray) = _MP_CUDA_KERNELS
 # for the device, so the free is ordered after the kernel that read them
 Dagger._mp_scratch_free!(Y::CuArray) = (CUDA.unsafe_free!(Y); nothing)
 
-# Shadow-cache budget and release for device copies (see
-# `Dagger._mp_cached_convert`): 25% of the device's memory, at most its free
+# Budget and release for retained device copies (see
+# `Dagger._mp_versioned_read`): 25% of the device's memory, at most its free
 # memory. A released copy may still be read by kernels queued on Dagger's
 # stream for its device, so that stream is synchronized before the free.
 Dagger._mp_cache_budget(Y::CuArray) =

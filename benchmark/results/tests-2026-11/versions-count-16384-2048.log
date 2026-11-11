@@ -1,0 +1,10 @@
+n=16384 tile=2048  NT=8
+| lattice | accuracy | demoted tiles | conversions, off | conversions, on | avoided, on | refreshed, on | factor identical |
+|---|---|---|---|---|---|---|---|
+| Float64/Float32/Float16 | 1e-04 | 28 | 91 | 91 | 0 | 0 | true |
+| Float64/Float32/Float16 | 1e-06 | 28 | 70 | 55 | 15 | 0 | true |
+| Float64/Float32/Float16 | 1e-08 | 19 | 48 | 33 | 15 | 0 | true |
+| Float64/BFloat16/Float16 | 1e-04 | 21 | 106 | 106 | 0 | 0 | true |
+| Float64/BFloat16/Float16 | 1e-06 | 15 | 80 | 65 | 15 | 0 | true |
+| Float64/BFloat16/Float16 | 1e-08 | 10 | 50 | 30 | 20 | 0 | true |
+exit=0

@@ -49,12 +49,12 @@ end
         @test relerr(C) <= 1e-4
     end
 
-    @testset "cast before transfer and the shadow cache" begin
+    @testset "precision versions on and off" begin
         for cache in (false, true)
             C, _, _ = Dagger.gemm_mp!(newC(), DA, DB; accuracy=1e-6, shadow_cache=cache)
             @test relerr(C) <= 1e-6
         end
-        @test isempty(Dagger._MP_CONV_CACHE)
+        @test Dagger._mp_versions_count() == 0
     end
 
     @testset "demoted operand tiles are read only at their planned precision" begin

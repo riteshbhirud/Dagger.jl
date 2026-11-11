@@ -289,58 +289,114 @@ end
         @test Dagger._mp_fits16(1.0, 2.0) && !Dagger._mp_fits16(1.0, 2.0e4)
     end
 
-    @testset "precision-copy cache" begin
-        # The cache changes how many cast-up conversions run, not their values
-        let
-            c0 = Dagger.MP_CONVERSIONS[]
-            C0, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=false)
-            n_off = Dagger.MP_CONVERSIONS[] - c0
-            c1 = Dagger.MP_CONVERSIONS[]
-            C1, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=true)
-            n_on = Dagger.MP_CONVERSIONS[] - c1
-            # Counters are per process; with workers, conversions are spread out
-            length(procs()) == 1 && @test n_on <= n_off
-            @test host_L(C1) == host_L(C0)
-            @test isempty(Dagger._MP_CONV_CACHE)   # cleared when the call returns
+    @testset "precision versions: reuse with identical results, $(hier ? "hierarchical" : "flat")" for hier in (true, false)
+        # (no remotecall to self: AGENTS.md lesson 27)
+        onall(f) = [p == myid() ? f() : remotecall_fetch(f, p) for p in procs()]
+        mism() = sum(onall(() -> Dagger.MP_VERSION_MISMATCHES[]))
+        m0 = mism()
+        onall(() -> (Dagger.MP_VERSION_CHECK[] = true; nothing))
+        try
+            Base.ScopedValues.with(Dagger.DATADEPS_HIERARCHICAL => hier) do
+                c0 = Dagger.MP_CONVERSIONS[]
+                C0, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=false)
+                n_off = Dagger.MP_CONVERSIONS[] - c0
+                c1 = Dagger.MP_CONVERSIONS[]
+                C1, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=true)
+                n_on = Dagger.MP_CONVERSIONS[] - c1
+                # Counters are per process; with workers, conversions are spread out
+                length(procs()) == 1 && @test n_on < n_off
+                @test host_L(C1) == host_L(C0)
+                @test all(==(0), onall(Dagger._mp_versions_count))   # released when the call returns
+                G0, _, _ = Dagger.gemm_mp!(zeros(Blocks(bs, bs), Float64, n, n), DA, DA; accuracy=1e-6, shadow_cache=false)
+                G1, _, _ = Dagger.gemm_mp!(zeros(Blocks(bs, bs), Float64, n, n), DA, DA; accuracy=1e-6, shadow_cache=true)
+                @test collect(G1) == collect(G0)
+            end
+        finally
+            onall(() -> (Dagger.MP_VERSION_CHECK[] = false; nothing))
         end
+        @test mism() == m0
     end
 
     @testset "cast_before_transfer=false is rejected" begin
         @test_throws ArgumentError Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, cast_before_transfer=false)
     end
 
-    @testset "precision-copy cache is bounded" begin
-        # A budget of three tiles' Float64 copies: the cache must evict (and
-        # stay within the budget) while the results stay identical
-        tile_bytes = bs * bs * sizeof(Float64)
-        C0, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=false)
-        ev0 = Dagger.MP_CACHE_EVICTIONS[]
+    @testset "I4: a write makes the other precisions stale" begin
         try
-            Dagger.MP_CACHE_BUDGET_OVERRIDE[] = 3 * tile_bytes
-            C1, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=true)
-            @test host_L(C1) == host_L(C0)
-            length(procs()) == 1 && @test Dagger.MP_CACHE_EVICTIONS[] > ev0
-            # Direct use: never more than the budget cached, LRU order
-            Dagger.MP_CACHE_BUDGET_OVERRIDE[] = 2 * sizeof(Float32) * 64
-            xs = [rand(Float16, 8, 8) for _ in 1:4]
-            for x in xs
-                y = Dagger._mp_cached_convert(Float32, x)
-                @test y == Float32.(x)
-                Dagger._mp_cache_release!(Float32, x, y)
-                @test all(<=(2 * sizeof(Float32) * 64), values(Dagger._mp_cache_bytes()))
+            X = rand(Float16, 8, 8)
+            c0, h0, s0 = Dagger.MP_CONVERSIONS[], Dagger.MP_CACHE_HITS[], Dagger.MP_STALE_REFRESHES[]
+            Y1 = Dagger._mp_versioned_read(Float64, X)
+            @test Y1 == Float64.(X) && Dagger.MP_CONVERSIONS[] == c0 + 1
+            @test Dagger._mp_versioned_read(Float64, X) === Y1        # current: reused
+            @test Dagger.MP_CACHE_HITS[] == h0 + 1 && Dagger.MP_CONVERSIONS[] == c0 + 1
+            X .= rand(Float16, 8, 8); Dagger._mp_note_write!(X)       # update at Float16
+            Y3 = Dagger._mp_versioned_read(Float64, X)                # read at Float64 again
+            @test Y3 == Float64.(X)                                   # reconverted, not stale
+            @test Y3 === Y1                                           # into the same buffer
+            @test Dagger.MP_CONVERSIONS[] == c0 + 2 && Dagger.MP_STALE_REFRESHES[] == s0 + 1
+            # Through the wrappers: update -> read at Float64 -> update -> read at Float64
+            X16 = rand(Float16, 8, 8); B = rand(8, 8)
+            P, Q = Float16.(rand(8, 8) ./ 8), Float16.(rand(8, 8) ./ 8)
+            for it in 1:3
+                Dagger.mp_gemm_task!('N', 'T', 1.0, P, Q, 1.0, X16, Float16, Float16)
+                R = zeros(8, 8)
+                Dagger.mp_gemm_task!('N', 'T', 1.0, X16, B, 0.0, R, Float16, Float64, true)
+                @test R ≈ Float64.(X16) * B'
             end
-            h0 = Dagger.MP_CACHE_HITS[]
-            y = Dagger._mp_cached_convert(Float32, xs[end])     # most recent: still cached
-            Dagger._mp_cache_release!(Float32, xs[end], y)
-            @test Dagger.MP_CACHE_HITS[] == h0 + 1
-            y = Dagger._mp_cached_convert(Float32, xs[1])       # oldest: evicted
-            Dagger._mp_cache_release!(Float32, xs[1], y)
-            @test Dagger.MP_CACHE_HITS[] == h0 + 1
+            @test Dagger._mp_versions_count() > 0
         finally
-            Dagger.MP_CACHE_BUDGET_OVERRIDE[] = -1
-            Dagger._mp_cache_clear!()
+            Dagger._mp_versions_clear!()
         end
-        @test isempty(Dagger._MP_CONV_CACHE)
+        @test Dagger._mp_versions_count() == 0
+    end
+
+    @testset "I3/I4 under Datadeps, $(hier ? "hierarchical" : "flat")" for hier in (true, false)
+        # A Float16 tile updated in place three times, read at Float64 twice
+        # after each update. Every read must see the latest update (I4), and
+        # every output must be complete when its task returns (I3). The check
+        # mode re-converts on every reuse and counts differences.
+        # (no remotecall to self: AGENTS.md lesson 27)
+        onall(f) = [p == myid() ? f() : remotecall_fetch(f, p) for p in procs()]
+        setcheck(v) = onall(() -> (Dagger.MP_VERSION_CHECK[] = v; nothing))
+        mism() = sum(onall(() -> Dagger.MP_VERSION_MISMATCHES[]))
+        nb = 32
+        X0 = rand(MersenneTwister(7), Float16, 2nb, 2nb)
+        P = Float16.(rand(MersenneTwister(8), 2nb, 2nb) ./ nb)
+        Q = Float16.(rand(MersenneTwister(9), 2nb, 2nb) ./ nb)
+        Bm = rand(MersenneTwister(10), 2nb, 2nb)
+        DX, DP, DQ, DB = (distribute(M, Blocks(nb, nb)) for M in (X0, P, Q, Bm))
+        R = [[zeros(Blocks(nb, nb), Float64, 2nb, 2nb) for _ in 1:3] for _ in 1:2]
+        m0 = mism()
+        setcheck(true)
+        try
+            Base.ScopedValues.with(Dagger.DATADEPS_HIERARCHICAL => hier) do
+                Dagger.spawn_datadeps() do
+                    for it in 1:3, t in eachindex(DX.chunks)
+                        Dagger.@spawn Dagger.mp_gemm_task!('N', 'T', 1.0, In(DP.chunks[t]), In(DQ.chunks[t]), 1.0,
+                                                           InOut(DX.chunks[t]), Float16, Float16)
+                        for r in 1:2
+                            Dagger.@spawn Dagger.mp_gemm_task!('N', 'T', 1.0, In(DX.chunks[t]), In(DB.chunks[t]), 0.0,
+                                                               Out(R[r][it].chunks[t]), Float16, Float64, true)
+                        end
+                    end
+                end
+            end
+        finally
+            setcheck(false)
+        end
+        @test mism() == m0
+        Dagger._mp_versions_clear_everywhere!()
+        # Host replay of the same sequence
+        Xh = [copy(X0[(i-1)*nb+1:i*nb, (j-1)*nb+1:j*nb]) for i in 1:2, j in 1:2]
+        tileof(M, t) = (c = CartesianIndices((2, 2))[t]; M[(c[1]-1)*nb+1:c[1]*nb, (c[2]-1)*nb+1:c[2]*nb])
+        for it in 1:3, t in 1:4
+            c = CartesianIndices((2, 2))[t]
+            Dagger.mp_gemm_task!('N', 'T', 1.0, tileof(P, t), tileof(Q, t), 1.0, Xh[c], Float16, Float16)
+            ref = Float64.(Xh[c]) * tileof(Bm, t)'
+            for r in 1:2
+                @test tileof(collect(R[r][it]), t) ≈ ref
+            end
+        end
     end
 
     @testset "GPU lattice: Float64, BFloat16, Float16" begin

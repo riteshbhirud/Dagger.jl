@@ -328,13 +328,14 @@ function _mp_kernel_inputs(table, pa::DataType, pb::DataType, fits16::Bool=true)
 end
 
 # `X` converted to storage type `S` for one kernel: `X` itself when it already
-# is, else a scratch copy (from the precision-copy cache when `cache`), handed
+# is, else a scratch copy (a versioned copy when `cache`), handed
 # back with `_mp_unscratch!` after the kernel is enqueued.
 _mp_scratch(S, X, cache::Bool) =
-    eltype(X) === S ? X : cache ? _mp_cached_convert(S, X) : _mp_convert(S, X)
+    eltype(X) === S ? X : cache ? _mp_versioned_read(S, X) : _mp_convert(S, X)
 function _mp_unscratch!(S, X, Y, cache::Bool)
     Y === X && return nothing
-    cache ? _mp_cache_release!(S, X, Y) : _mp_scratch_free!(Y)
+    cache && _mp_versions_holds(S, X, Y) && return nothing
+    _mp_scratch_free!(Y)
     return nothing
 end
 # Release a scratch copy from inside the task that used it. Host arrays are
@@ -361,6 +362,7 @@ function mp_gemm_task!(transA::Char, transB::Char, alpha, A, B, beta, C,
     Bh = _mp_scratch(S, B, cache)
     try
         mp_gemm!(transA, transB, alpha, Ah, Bh, beta, C, Tin === TF32)
+        _mp_note_write!(C)
     finally
         _mp_unscratch!(S, A, Ah, cache)
         _mp_unscratch!(S, B, Bh, cache)
@@ -379,6 +381,7 @@ function mp_syrk_task!(uplo::Char, trans::Char, alpha, A, beta, C, pa::DataType)
     Ah = _mp_scratch(S, A, false)
     try
         mp_syrk!(uplo, trans, alpha, Ah, beta, C, Tin === TF32)
+        _mp_note_write!(C)
     finally
         _mp_unscratch!(S, A, Ah, false)
     end
@@ -406,135 +409,201 @@ end
 # defined for Float16 and BFloat16, and for the `TF32` marker.
 _mp_higher(::Type{A}, ::Type{B}) where {A,B} = _mp_key(A) <= _mp_key(B) ? A : B
 
-# --- Precision-copy cache (DAGGER_MP_SHADOW_CACHE=1) -----------------------
+# --- Precision versions (shadow_cache=true, DAGGER_MP_SHADOW_CACHE=1) -------
 #
-# Each demoted tile is converted once, by its demote task, and Datadeps keeps
-# one replica of that shadow per memory space. What repeats is the cast-up
-# inside the kernels: every gemm whose inputs differ converts the lower one up
-# again. With the cache, `mp_gemm_task!(...; cache=true)` keeps converted copies keyed by
-# (input array, target type), by identity, so every later consumer on the
-# same memory space reuses the copy. The keys are replicas of shadows or of
-# final Float64 tiles, none written again during the factorization, so a
-# cached copy cannot go stale. `cholesky_mp!` clears the cache on every
-# process when it returns; the static layout, whose tiles are rewritten, never
-# uses it.
-const MP_CONVERSIONS = Threads.Atomic{Int}(0)  # element-type conversions done in mp kernels
-const MP_CACHE_HITS = Threads.Atomic{Int}(0)   # conversions avoided by the cache
+# A kernel input arrives at its planned precision, and `_mp_kernel_inputs` may
+# need it at a higher one (a Float16 shadow paired with a Float64 tile is read
+# as Float64). Without `shadow_cache`, every such read converts into scratch.
+# With it, each buffer that has been read at another type gets a version
+# record, kept on its process and keyed by the buffer's identity:
+#
+#   type => (buffer or nothing, version), plus a tile-wide `counter` and
+#   `written`, the version of the latest write.
+#
+# - A write at T (through a wrapper: `mp_gemm_task!`, `mp_syrk_task!`,
+#   `trsm_demote!`; see `_mp_note_write!`) sets `counter += 1`,
+#   `written = counter`, and T's version to `written`. Every other entry is
+#   then stale, since its version is below `written`.
+# - A read at S (`_mp_versioned_read`) returns S's buffer when its version is
+#   at least `written`. Otherwise it converts from the newest current entry,
+#   into S's existing buffer when there is one (so a stale copy is refreshed,
+#   not reallocated), and sets S's version to `written`.
+#
+# Concurrency:
+# - Readers of one buffer can run at the same time (Datadeps runs all `In`
+#   uses of a buffer concurrently), so a read holds the record's lock. A
+#   second reader of a stale or missing entry waits, then finds it current.
+# - Writers take no lock on the record. Datadeps runs a task that writes a
+#   buffer (`Out`/`InOut`) only after every earlier reader and writer of
+#   that buffer has finished, and before any later one starts. So no other
+#   task touches the record while its writer updates it, and the dependency
+#   edge orders those updates before the next reader takes the lock.
+# - The registry of records (buffer => record) is shared by all buffers on
+#   the process, so creating or looking up a record takes the registry lock.
+#
+# GPU ordering: conversions and kernels for a device go to Dagger's one stream
+# for that device, so a refresh is ordered after every kernel that read the
+# old contents.
+#
+# Datadeps copies into an existing replica (a refresh after a write on another
+# memory space) are writes too: every `move!` that writes into an existing
+# chunk calls `datadeps_copied_into!`, which calls `_mp_note_write!` (see
+# benchmark/blockers.md). `MP_VERSION_CHECK[] = true` re-converts on every hit
+# and counts differences in `MP_VERSION_MISMATCHES`; the tests run with it on.
+#
+# Lifetime: retained copies are released when the call (`cholesky_mp!`,
+# `gemm_mp!`) returns, on every process (`_mp_versions_clear_everywhere!`).
+# Retained bytes per memory space stay below `_mp_cache_budget`; a conversion
+# that does not fit is used as scratch and freed by its task.
+const MP_CONVERSIONS = Threads.Atomic{Int}(0)   # element-type conversions done in mp kernels
+const MP_CACHE_HITS = Threads.Atomic{Int}(0)    # conversions avoided by a current version
+const MP_STALE_REFRESHES = Threads.Atomic{Int}(0)   # stale entries re-converted after a write
+const MP_VERSION_CHECK = Ref(false)
+const MP_VERSION_MISMATCHES = Threads.Atomic{Int}(0)
 _mp_count_conversion!() = (Threads.atomic_add!(MP_CONVERSIONS, 1); nothing)
 function _mp_convert(::Type{T}, X) where T
     eltype(X) === T && return X
     _mp_count_conversion!()
     return T.(X)
 end
-# The cache is bounded per memory space (an LRU): cached bytes stay below
-# `_mp_cache_budget`, by default min(25% of the space's memory, its free
-# headroom), so it cannot run a device out of memory. Evicted copies are
-# released at once with `_mp_cache_free!` (on a GPU, a stream-ordered free on
-# Dagger's per-device stream, after every kernel already queued that reads
-# it), not left to the GC. An entry is evicted only while no caller holds it:
-# a caller holds its copies from the lookup until its kernel is enqueued
-# (`_mp_cache_release!`).
-mutable struct _MPCacheEntry
-    Y::Any
-    bytes::Int
-    tick::Int
-    inuse::Int
-end
-mutable struct _MPSpaceCache
-    entries::IdDict{Any,Dict{DataType,_MPCacheEntry}}
-    bytes::Int
-end
-const _MP_CONV_CACHE = Dict{Any,_MPSpaceCache}()   # memory space => its cache
-const _MP_CONV_LOCK = ReentrantLock()
-const _MP_CACHE_TICK = Ref(0)
-const MP_CACHE_EVICTIONS = Threads.Atomic{Int}(0)
 
-# Byte budget for cached copies in the memory space of `Y`. Host arrays: 25%
-# of system memory, at most the free memory. Device arrays: 0 (no caching)
+mutable struct _MPEntry
+    buf::Any        # `nothing` when no buffer is held for this type
+    version::Int
+end
+mutable struct _MPVersions
+    const lock::ReentrantLock
+    const native::DataType   # element type of the buffer the record is keyed by
+    counter::Int             # tile-wide counter
+    written::Int             # version of the latest write
+    const entries::Dict{DataType,_MPEntry}
+end
+const _MP_VERSIONS = IdDict{Any,_MPVersions}()   # buffer => its record (this process)
+const _MP_VERSIONS_LOCK = ReentrantLock()
+const _MP_VERSIONS_BYTES = Dict{Any,Int}()       # memory space => retained bytes
+const _MP_NRECORDS = Threads.Atomic{Int}(0)       # fast path for writers when no records exist
+
+# Byte budget for retained copies in the memory space of `Y`. Host arrays: 25%
+# of system memory, at most the free memory. Device arrays: 0 (no retention)
 # unless the backend defines a budget (CUDAExt does).
 _mp_cache_budget(Y) = 0
 _mp_cache_budget(Y::Array) = min(Int(Sys.total_memory()) ÷ 4, Int(Sys.free_memory()))
-# Release an evicted copy now. Host arrays are left to the GC.
+# Release a retained copy. Host arrays are left to the GC.
 _mp_cache_free!(Y) = nothing
 # A fixed budget in bytes for every memory space when >= 0 (tests, benchmarks)
 const MP_CACHE_BUDGET_OVERRIDE = Ref{Int}(-1)
 _mp_cache_budget_for(Y) = (o = MP_CACHE_BUDGET_OVERRIDE[]; o >= 0 ? o : _mp_cache_budget(Y))
 
-# A converted copy of `X` in `T`, from the cache if present. The returned copy
-# must be handed back with `_mp_cache_release!` once its use is enqueued.
-function _mp_cached_convert(::Type{T}, X) where T
-    eltype(X) === T && return X
-    space = memory_space(X)
-    hit = @lock _MP_CONV_LOCK begin
-        c = get(_MP_CONV_CACHE, space, nothing)
-        d = c === nothing ? nothing : get(c.entries, X, nothing)
-        e = d === nothing ? nothing : get(d, T, nothing)
-        e === nothing ? nothing : (e.tick = (_MP_CACHE_TICK[] += 1); e.inuse += 1; e.Y)
+function _mp_record!(X)
+    return @lock _MP_VERSIONS_LOCK get!(_MP_VERSIONS, X) do
+        Threads.atomic_add!(_MP_NRECORDS, 1)
+        T = eltype(X)
+        _MPVersions(ReentrantLock(), T, 1, 1, Dict{DataType,_MPEntry}(T => _MPEntry(X, 1)))
     end
-    if hit !== nothing
-        Threads.atomic_add!(MP_CACHE_HITS, 1)
-        return hit
-    end
-    Y = _mp_convert(T, X)
-    nb = sizeof(Y)
-    budget = _mp_cache_budget_for(Y)
-    evicted = Any[]
-    @lock _MP_CONV_LOCK begin
-        c = get!(() -> _MPSpaceCache(IdDict{Any,Dict{DataType,_MPCacheEntry}}(), 0), _MP_CONV_CACHE, space)
-        # Evict least recently used entries nobody holds until the copy fits
-        while c.bytes + nb > budget
-            victim = nothing; vtick = typemax(Int)
-            for (kx, d) in c.entries, (kt, e) in d
-                if e.inuse == 0 && e.tick < vtick
-                    victim = (kx, kt, e); vtick = e.tick
-                end
-            end
-            victim === nothing && break
-            kx, kt, e = victim
-            delete!(c.entries[kx], kt)
-            isempty(c.entries[kx]) && delete!(c.entries, kx)
-            c.bytes -= e.bytes
-            push!(evicted, e.Y)
-        end
-        if c.bytes + nb <= budget
-            get!(Dict{DataType,_MPCacheEntry}, c.entries, X)[T] =
-                _MPCacheEntry(Y, nb, (_MP_CACHE_TICK[] += 1), 1)
-            c.bytes += nb
-        end
-    end
-    Threads.atomic_add!(MP_CACHE_EVICTIONS, length(evicted))
-    foreach(_mp_cache_free!, evicted)
-    return Y
 end
-# Hand back a copy obtained from `_mp_cached_convert(T, X)`. Copies that were
-# never cached (no room) are released at once.
-function _mp_cache_release!(::Type{T}, X, Y) where T
-    Y === X && return nothing
-    held = @lock _MP_CONV_LOCK begin
-        c = get(_MP_CONV_CACHE, memory_space(X), nothing)
-        d = c === nothing ? nothing : get(c.entries, X, nothing)
-        e = d === nothing ? nothing : get(d, T, nothing)
-        e !== nothing && e.Y === Y ? (e.inuse -= 1; true) : false
+
+"""
+    _mp_versioned_read(S, X) -> Y
+
+`X` at element type `S`, current with `X`'s latest write: a retained copy when
+its version is current, else a fresh conversion (retained if the memory
+space's budget allows). Release it with `_mp_unscratch!(S, X, Y, true)`.
+"""
+function _mp_versioned_read(::Type{S}, X) where S
+    eltype(X) === S && return X
+    r = _mp_record!(X)
+    return @lock r.lock begin
+        e = get(r.entries, S, nothing)
+        if e !== nothing && e.buf !== nothing && e.version >= r.written
+            Threads.atomic_add!(MP_CACHE_HITS, 1)
+            if MP_VERSION_CHECK[]
+                # Against the buffer itself, which every write updates
+                all(e.buf .== S.(X)) || Threads.atomic_add!(MP_VERSION_MISMATCHES, 1)
+            end
+            return e.buf
+        end
+        src = _mp_newest(r)
+        if e !== nothing && e.buf !== nothing
+            # Stale: refresh the existing copy in place
+            e.buf .= src
+            _mp_count_conversion!()
+            Threads.atomic_add!(MP_STALE_REFRESHES, 1)
+            e.version = r.written
+            return e.buf
+        end
+        Y = _mp_convert(S, src)
+        nb = sizeof(Y)
+        space = memory_space(Y)
+        keep = @lock _MP_VERSIONS_LOCK begin
+            used = get(_MP_VERSIONS_BYTES, space, 0)
+            ok = used + nb <= _mp_cache_budget_for(Y)
+            ok && (_MP_VERSIONS_BYTES[space] = used + nb)
+            ok
+        end
+        keep && (r.entries[S] = _MPEntry(Y, r.written))
+        Y
     end
-    held || _mp_cache_free!(Y)
+end
+# The newest current entry: the one written last. Copies refreshed from it
+# carry the same version; on a tie the record's own buffer wins, since every
+# write lands there. Called with the record's lock held.
+function _mp_newest(r::_MPVersions)
+    native = r.entries[r.native]
+    native.version >= r.written && return native.buf
+    best = nothing
+    for e in values(r.entries)
+        (e.buf === nothing || e.version < r.written) && continue
+        (best === nothing || e.version > best.version) && (best = e)
+    end
+    return best.buf
+end
+# Whether `Y` is the copy `X`'s record retains for `S`
+function _mp_versions_holds(::Type{S}, X, Y) where S
+    r = @lock _MP_VERSIONS_LOCK get(_MP_VERSIONS, X, nothing)
+    r === nothing && return false
+    return @lock r.lock begin
+        e = get(r.entries, S, nothing)
+        e !== nothing && e.buf === Y
+    end
+end
+
+"""
+    _mp_note_write!(X)
+
+Record that a task wrote buffer `X` at its own element type. Every other entry
+of `X`'s record becomes stale. Writers take no lock on the record (see the
+comment above `MP_CONVERSIONS`).
+"""
+function _mp_note_write!(X)
+    _MP_NRECORDS[] == 0 && return nothing
+    r = @lock _MP_VERSIONS_LOCK get(_MP_VERSIONS, X, nothing)
+    r === nothing && return nothing
+    r.counter += 1
+    r.written = r.counter
+    r.entries[r.native].version = r.written
     return nothing
 end
-# Bytes currently cached per memory space
-_mp_cache_bytes() = @lock _MP_CONV_LOCK Dict(k => c.bytes for (k, c) in _MP_CONV_CACHE)
-function _mp_cache_clear!()
-    evicted = @lock _MP_CONV_LOCK begin
-        ys = Any[e.Y for c in values(_MP_CONV_CACHE) for d in values(c.entries) for e in values(d)]
-        empty!(_MP_CONV_CACHE)
+
+# Retained bytes per memory space, and the number of records on this process
+_mp_versions_bytes() = @lock _MP_VERSIONS_LOCK copy(_MP_VERSIONS_BYTES)
+_mp_versions_count() = @lock _MP_VERSIONS_LOCK length(_MP_VERSIONS)
+function _mp_versions_clear!()
+    freed = @lock _MP_VERSIONS_LOCK begin
+        ys = Any[e.buf for r in values(_MP_VERSIONS) for (T, e) in r.entries
+                 if T !== r.native && e.buf !== nothing]
+        empty!(_MP_VERSIONS)
+        empty!(_MP_VERSIONS_BYTES)
+        _MP_NRECORDS[] = 0
         ys
     end
-    foreach(_mp_cache_free!, evicted)
+    foreach(_mp_cache_free!, freed)
     return nothing
 end
-function _mp_cache_clear_everywhere!()
-    _mp_cache_clear!()
+function _mp_versions_clear_everywhere!()
+    _mp_versions_clear!()
     for p in procs()
         # No remotecall to self (AGENTS.md lesson 27)
-        p == myid() || remotecall_wait(_mp_cache_clear!, p)
+        p == myid() || remotecall_wait(_mp_versions_clear!, p)
     end
 end
 shadow_cache_default() = get(ENV, "DAGGER_MP_SHADOW_CACHE", "0") == "1"
@@ -615,6 +684,7 @@ _mp_alloc_shadows_local(reqs) =
 function trsm_demote!(side, uplo, transA, diag, alpha, A, B, S)
     move(task_processor(), BLAS.trsm!)(side, uplo, transA, diag, alpha, A, B)
     S .= B
+    _mp_note_write!(B); _mp_note_write!(S)
     return nothing
 end
 function trsm_demote_recheck!(side, uplo, transA, diag, alpha, A, B, sel, bounds, maxes, s1, s2, s3)
@@ -686,11 +756,12 @@ read a demoted tile's Float64 original whenever its partner had a higher
 precision, is no longer supported and throws an `ArgumentError`.
 
 With `shadow_cache=true` (default from `DAGGER_MP_SHADOW_CACHE=1`), the
-scratch conversion of a gemm input is cached by (input array, target type).
-Every later consumer on the same memory space then reuses the converted copy
-instead of converting again. `Dagger.MP_CONVERSIONS` and
-`Dagger.MP_CACHE_HITS` count conversions performed and avoided on each
-process.
+conversion of an update input to its kernel type is kept in a per-buffer
+version record (see `_mp_versioned_read`): later readers on the same memory
+space reuse it while it is current, and a write through a wrapper marks it
+stale, so the next read converts again. `Dagger.MP_CONVERSIONS`,
+`Dagger.MP_CACHE_HITS` and `Dagger.MP_STALE_REFRESHES` count conversions
+performed, avoided, and redone after a write, on each process.
 
 The third return value is `(; promotions, runtime_map)`. `promotions` counts
 tiles whose runtime type differs from `pmap`, and `runtime_map` has the types
@@ -709,13 +780,13 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
         try
             return _cholesky_mp_recheck!(A; accuracy, lattice, shadow_cache, criterion)
         finally
-            shadow_cache && _mp_cache_clear_everywhere!()
+            shadow_cache && _mp_versions_clear_everywhere!()
         end
     end
     shadow_cache && return try
         _cholesky_mp!(A, accuracy, lattice, true)
     finally
-        _mp_cache_clear_everywhere!()
+        _mp_versions_clear_everywhere!()
     end
     return _cholesky_mp!(A, accuracy, lattice, false)
 end
@@ -821,6 +892,7 @@ function mp_demote_recheck!(sel, L, bounds::NTuple{3,Float64}, maxes::NTuple{3,F
         S === nothing && continue
         if nrm < bounds[i] && nrm < maxes[i]
             S .= L
+            _mp_note_write!(S)
             idx = i
             break
         end

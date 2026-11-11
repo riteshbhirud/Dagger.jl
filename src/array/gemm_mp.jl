@@ -40,7 +40,7 @@ function gemm_mp!(C::DArray{Float64,2}, A::DArray{Float64,2}, B::DArray{Float64,
     try
         return _gemm_mp!(C, A, B, accuracy, lattice, shadow_cache)
     finally
-        shadow_cache && _mp_cache_clear_everywhere!()
+        shadow_cache && _mp_versions_clear_everywhere!()
     end
 end
 

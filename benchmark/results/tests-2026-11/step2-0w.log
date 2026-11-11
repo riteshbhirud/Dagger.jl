@@ -1,0 +1,11 @@
+Precompiling packages...
+   6261.9 ms  ✓ Dagger → AbstractFFTsExt
+  1 dependency successfully precompiled in 8 seconds. 104 already precompiled.
+Precompiling packages...
+  15896.2 ms  ✓ Dagger → CUDAExt
+  11230.2 ms  ✓ Dagger → CUDASparseArraysExt
+  2 dependencies successfully precompiled in 31 seconds. 173 already precompiled.
+[ Info: No functional GPU: CUDA tests skipped
+Test Summary:                          | Pass  Broken  Total     Time
+mixed-precision test matrix, 0 workers | 1266       1   1267  9m39.2s
+exit=0

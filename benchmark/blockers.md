@@ -1,8 +1,10 @@
 # Blockers: things needed from the scheduler or Datadeps that this work routes around
 
-- **Datadeps copies are invisible to the precision-version records (Step 2).** When Datadeps refreshes an existing replica by copying into it, nothing in the task wrappers sees that write, so a converted copy derived from the replica could go stale.
-  - **Workaround:** versions are kept only for buffers the mixed-precision code writes exactly once (planned-precision shadows and GEMM operand shadows). A test asserts no version record ever sees a second write without a wrapper write.
-  - **Needed from Datadeps:** a hook called after `move!` into a replica, so derived copies can be invalidated.
+- **Datadeps copies are invisible to the precision-version records (Step 2).** When Datadeps refreshes an existing replica by copying into it, nothing in the task wrappers sees that write, so a converted copy derived from the replica goes stale.
+  - **Observed (Step 2):** with 2 workers, a Float16 tile updated in place three times and read on another worker returned the first iteration's value on every iteration. Datadeps refreshed the reader's replica in place; same object, new contents.
+  - **Resolved locally, not in the scheduler:** a hook `datadeps_copied_into!(to)` in `src/memory-spaces.jl` (default: `_mp_note_write!`). It is called after every `move!` that writes into an existing chunk: the generic `move!(dep_mod, …, ::Chunk, ::Chunk)` in `memory-spaces.jl`, and the three write paths of the `RemainderAliasing` `move!` in `src/datadeps/remainders.jl`. `queue.jl`, `hierarchical.jl`, `scheduling.jl` and the AOT scheduler are untouched.
+  - **Evidence:** with the hook, the 2-worker test passes (I3/I4, hierarchical and flat). With the hook disabled, `MP_VERSION_CHECK` counts 4 mismatches in the same program.
+  - **Needs review by Julian:** whether every replica write goes through these `move!` methods. A copy path that bypasses them would be invisible again; the check mode in the tests is the guard. A general post-copy event would be cleaner than calling into mixed-precision code from `move!`.
 
 ## Task placement in tests (Step 1)
 

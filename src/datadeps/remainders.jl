@@ -574,6 +574,7 @@ function move!(dep_mod::RemainderAliasing{S}, to_space::MemorySpace, from_space:
         with_context!(from_space)
         with_context!(to_space)
         multi_span_copy!(to_s, from_s, dep_mod.spans)
+        datadeps_copied_into!(unwrap(to))
         return
     end
     # Two devices of this process: let the backend copy device-to-device
@@ -583,7 +584,10 @@ function move!(dep_mod::RemainderAliasing{S}, to_space::MemorySpace, from_space:
        is_device_space(to_space) && is_device_space(from_space)
         from_s = storage_array(unwrap(from))
         to_s = storage_array(unwrap(to))
-        device_remainder_copy!(to_space, from_space, to_s, from_s, dep_mod.spans) && return
+        if device_remainder_copy!(to_space, from_space, to_s, from_s, dep_mod.spans)
+            datadeps_copied_into!(unwrap(to))
+            return
+        end
     end
     # N.B. Whole-object containers (e.g. `DSparseArray`) never reach here: their
     # storage reallocates on write, so they can't be span-copied. They are routed
@@ -622,6 +626,7 @@ function move!(dep_mod::RemainderAliasing{S}, to_space::MemorySpace, from_space:
         # Lazily view the dest (last) span of each pair (see gather above)
         multi_span_scatter!(to_raw, copies, Iterators.map(last, dep_mod.spans))
     end
+    datadeps_copied_into!(to_raw)
 
     # Ensure that the data is visible
     # N.B. Use the public API instead of calling the intrinsic directly, since

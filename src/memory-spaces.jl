@@ -174,6 +174,13 @@ function unwrap(handle::DRef)
 end
 move!(dep_mod, to_space::MemorySpace, from_space::MemorySpace, to::T, from::F) where {T,F} =
     throw(ArgumentError("No `move!` implementation defined for $F -> $T"))
+# Called on the destination process after a copy wrote into the existing
+# object `to` (e.g. Datadeps refreshing a replica). Code that keeps copies
+# derived from an object (the mixed-precision version records,
+# `_mp_note_write!`) must treat this as a write. Every `move!` that writes into
+# an existing chunk calls it.
+datadeps_copied_into!(to) = _mp_note_write!(to)
+
 function move!(dep_mod, to_space::MemorySpace, from_space::MemorySpace, to::Chunk, from::Chunk)
     to_w = root_worker_id(to_space)
     remotecall_wait(to_w, dep_mod, to_space, from_space, to, from) do dep_mod, to_space, from_space, to, from
@@ -182,6 +189,7 @@ function move!(dep_mod, to_space::MemorySpace, from_space::MemorySpace, to::Chun
         # TODO: Use dep_mod to fetch with less memory usage
         from_raw = to_w == from_w ? unwrap(from) : fetch_copy_source(from, to)
         move!(dep_mod, to_space, from_space, to_raw, from_raw)
+        datadeps_copied_into!(to_raw)
     end
     return
 end
