@@ -83,10 +83,12 @@ end
             end
             push!(used, settle())
         end
-        # After the pool has filled (call 2), used memory must not grow by
-        # more than one tile
+        # From call 2 on (call 1 also leaves Dagger's own state), used memory
+        # must not grow by more than one tile; the pool keeps nothing between
+        # calls
         @test maximum(used[3:end]) - used[2] <= bs * bs * sizeof(Float64)
         @test Dagger.mp_pool_stats().ninuse == 0
+        @test all(iszero, values(Dagger.mp_pool_stats().idle))
     end
     @testset "16-bit device kernels" begin
         for T16 in (Float16, MP_BF16...)

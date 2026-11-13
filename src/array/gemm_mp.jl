@@ -37,10 +37,12 @@ function gemm_mp!(C::DArray{Float64,2}, A::DArray{Float64,2}, B::DArray{Float64,
                   cast_before_transfer::Bool=true,
                   shadow_cache::Bool=shadow_cache_default())
     _mp_check_cast_before_transfer(cast_before_transfer)
-    try
-        return _gemm_mp!(C, A, B, accuracy, lattice, shadow_cache)
-    finally
-        shadow_cache && _mp_versions_clear_everywhere!()
+    return _mp_pool_balanced() do
+        try
+            return _gemm_mp!(C, A, B, accuracy, lattice, shadow_cache)
+        finally
+            shadow_cache && _mp_versions_clear_everywhere!()
+        end
     end
 end
 

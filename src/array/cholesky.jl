@@ -816,19 +816,22 @@ function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
     _mp_check_cast_before_transfer(cast_before_transfer)
     criterion in (:storage, :product) ||
         throw(ArgumentError("criterion must be :storage or :product, got :$criterion"))
-    if recheck_on_factor || criterion === :product
-        try
-            return _cholesky_mp_recheck!(A; accuracy, lattice, shadow_cache, criterion)
-        finally
-            shadow_cache && _mp_versions_clear_everywhere!()
+    # The pool must be balanced when the call returns (`_mp_pool_balanced`)
+    return _mp_pool_balanced() do
+        if recheck_on_factor || criterion === :product
+            try
+                return _cholesky_mp_recheck!(A; accuracy, lattice, shadow_cache, criterion)
+            finally
+                shadow_cache && _mp_versions_clear_everywhere!()
+            end
         end
+        shadow_cache && return try
+            _cholesky_mp!(A, accuracy, lattice, true)
+        finally
+            _mp_versions_clear_everywhere!()
+        end
+        return _cholesky_mp!(A, accuracy, lattice, false)
     end
-    shadow_cache && return try
-        _cholesky_mp!(A, accuracy, lattice, true)
-    finally
-        _mp_versions_clear_everywhere!()
-    end
-    return _cholesky_mp!(A, accuracy, lattice, false)
 end
 function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice, shadow_cache::Bool)
     LinearAlgebra.checksquare(A)

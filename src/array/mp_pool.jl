@@ -7,7 +7,9 @@
 # the pool's idle bytes in a memory space stay below a watermark derived from
 # that space's free memory (`_mp_pool_watermark`); above it, the oldest free
 # buffers are released for real (`_mp_cache_free!`: on a GPU, a free ordered
-# after the kernels already queued on Dagger's stream for the device).
+# after the kernels already queued on Dagger's stream for the device). When a
+# `cholesky_mp!` or `gemm_mp!` call returns, every free buffer is released and
+# the pool must have no buffer of that call left in use (`_mp_pool_balanced`).
 #
 # Ordering on GPUs: a buffer is released by the task that used it, after its
 # kernels are enqueued on Dagger's single stream for the device. The next
@@ -31,7 +33,11 @@ const MP_POOL_ALLOCS = Threads.Atomic{Int}(0)    # buffers allocated
 const MP_POOL_REUSES = Threads.Atomic{Int}(0)    # acquisitions served from the pool
 const MP_POOL_SHRINKS = Threads.Atomic{Int}(0)   # free buffers released above the watermark
 const MP_POOL_PEAK_INUSE = Threads.Atomic{Int}(0)   # most bytes in use at once (this process)
+const MP_POOL_RELEASES = Threads.Atomic{Int}(0)  # buffers handed back (acquisitions = ALLOCS + REUSES)
 const _MP_POOL_INUSE_BYTES = Ref(0)
+# (element type, shape) => [acquisitions, releases], over the process's lifetime
+const _MP_POOL_COUNTS = Dict{Tuple{DataType,Tuple{Vararg{Int}}},Vector{Int}}()
+_mp_pool_count!(k::_MPPoolKey, i) = (get!(() -> [0, 0], _MP_POOL_COUNTS, (k.T, k.dims))[i] += 1; nothing)
 
 # Free memory of the host as this process may use it: the system's free
 # memory, capped by every enclosing cgroup v2 limit (SLURM jobs run in one,
@@ -85,6 +91,7 @@ function mp_acquire(::Type{T}, like, dims::Tuple{Vararg{Int}}=size(like)) where 
             _MP_POOL_IDLE[key.space] -= nb
             _MP_POOL_INUSE[b] = key
             _mp_pool_note_inuse!(nb)
+            _mp_pool_count!(key, 1)
             Threads.atomic_add!(MP_POOL_REUSES, 1)
             b
         else
@@ -98,6 +105,7 @@ function mp_acquire(::Type{T}, like, dims::Tuple{Vararg{Int}}=size(like)) where 
         haskey(_MP_POOL_INUSE, b) && error("mp_acquire: a new buffer is already marked in use")
         _MP_POOL_INUSE[b] = key
         _mp_pool_note_inuse!(nb)
+        _mp_pool_count!(key, 1)
     end
     return b
 end
@@ -120,6 +128,8 @@ function mp_release!(buf)
         key = get(_MP_POOL_INUSE, buf, nothing)
         key === nothing && error("mp_release!: buffer is not in use (released twice, or not from mp_acquire)")
         delete!(_MP_POOL_INUSE, buf)
+        Threads.atomic_add!(MP_POOL_RELEASES, 1)
+        _mp_pool_count!(key, 2)
         nb = prod(key.dims) * sizeof(key.T)
         _MP_POOL_INUSE_BYTES[] -= nb
         push!(get!(Vector{Any}, _MP_POOL_FREE, key), buf)
@@ -155,6 +165,77 @@ function mp_pool_stats()
                 ninuse=length(_MP_POOL_INUSE))
     end
 end
+# Per (element type, shape), all memory spaces: buffers in use and held free
+# now, and acquisitions and releases over the process's lifetime.
+# (T, dims) => (; inuse, free, acquired, released)
+function mp_pool_stats_by_type()
+    @lock _MP_POOL_LOCK begin
+        out = Dict{Tuple{DataType,Tuple{Vararg{Int}}},NamedTuple{(:inuse, :free, :acquired, :released),NTuple{4,Int}}}()
+        get0(k) = get(out, k, (inuse=0, free=0, acquired=0, released=0))
+        for (_, k) in _MP_POOL_INUSE
+            o = get0((k.T, k.dims)); out[(k.T, k.dims)] = merge(o, (; inuse=o.inuse + 1))
+        end
+        for (k, v) in _MP_POOL_FREE
+            isempty(v) && continue
+            o = get0((k.T, k.dims)); out[(k.T, k.dims)] = merge(o, (; free=o.free + length(v)))
+        end
+        for (k, (a, r)) in _MP_POOL_COUNTS
+            out[k] = merge(get0(k), (; acquired=a, released=r))
+        end
+        return out
+    end
+end
+_mp_pool_ninuse() = @lock _MP_POOL_LOCK length(_MP_POOL_INUSE)
+
+# The leak check run when `cholesky_mp!` and `gemm_mp!` return normally: every
+# buffer acquired during the call has been released, on every process. Taken
+# as the in-use count per process before and after the call, so it assumes no
+# other mixed-precision call runs concurrently on those processes (Dagger runs
+# one at a time from one driver; the tests do). Not checked when the call
+# throws: then a region failed and its shadows are deliberately not returned
+# (`_mp_release_shadows!`).
+_mp_pool_ninuse_everywhere() =
+    Dict(p => (p == myid() ? _mp_pool_ninuse() : remotecall_fetch(_mp_pool_ninuse, p)) for p in procs())
+function _mp_pool_assert_balanced(before::Dict{Int,Int})
+    for (p, n0) in before
+        n = p == myid() ? _mp_pool_ninuse() : remotecall_fetch(_mp_pool_ninuse, p)
+        if n != n0
+            st = p == myid() ? mp_pool_stats_by_type() : remotecall_fetch(mp_pool_stats_by_type, p)
+            held = join(("$(T)$(dims): $(s.inuse) in use" for ((T, dims), s) in st if s.inuse > 0), ", ")
+            error("mixed-precision buffer pool leak on process $p: $(n - n0) buffer(s) acquired during the call " *
+                  "were not released ($held)")
+        end
+    end
+    return nothing
+end
+# Run `f()` (one `cholesky_mp!` or `gemm_mp!` call), then empty the pool's free
+# buffers on every process and check the pool is balanced (the check only when
+# `f` returns normally).
+#
+# Free buffers are reused within a call. They are not kept across calls: the
+# free set would otherwise grow to the most buffers any call ever had in
+# flight at once, which differs between calls (task timing), so device memory
+# after a call would ratchet up call after call, up to the watermark
+# (invariant I5). DAGGER_MP_POOL_KEEP=1 keeps them (the Step 3 behavior; for
+# measurements only).
+_mp_pool_keep_across_calls() = get(ENV, "DAGGER_MP_POOL_KEEP", "0") == "1"
+function _mp_pool_drain_everywhere!()
+    for p in procs()
+        p == myid() ? mp_pool_drain!() : remotecall_wait(mp_pool_drain!, p)
+    end
+    return nothing
+end
+function _mp_pool_balanced(f)
+    before = _mp_pool_ninuse_everywhere()
+    r = try
+        f()
+    finally
+        _mp_pool_keep_across_calls() || _mp_pool_drain_everywhere!()
+    end
+    _mp_pool_assert_balanced(before)
+    return r
+end
+
 # Release every free buffer (buffers in use are left alone)
 function mp_pool_drain!()
     freed = @lock _MP_POOL_LOCK begin

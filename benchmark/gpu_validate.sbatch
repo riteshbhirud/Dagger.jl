@@ -2,10 +2,18 @@
 # GPU validation for the November steps, on one GPU:
 #   1. smoke run (2 minutes): the memory script at n=8192, 2 calls;
 #   2. the mixed-precision test matrix, single process, with the CUDA tests
-#      (cholesky_mp_gpu.jl: I1, I3, I6 on the device);
+#      (cholesky_mp_gpu.jl: I1, I3, I5, I6 on the device). On a Sapphire
+#      Rapids host Julia's host codegen aborts on some BFloat16/Float16 code
+#      ("LLVM ERROR: Do not know how to soft promote this operator's
+#      operand!"), so there the matrix runs with a lower CPU target (-C):
+#      DAGGER_MP_JULIA_CPU_TARGET if set, else the first of a fixed list whose
+#      run does not hit that abort (README-mp.md);
 #   3. device memory over 20 cholesky_mp! calls at n=32768, tile 4096 (I5),
-#      with the version records off and on, peak memory sampled by nvidia-smi.
-#      With DAGGER_MP_MEM_TILE256=1, also one n=32768, tile 2048 (256 tiles) run.
+#      peak memory sampled by nvidia-smi, the pool's state logged per call:
+#      with free buffers kept across calls (DAGGER_MP_POOL_KEEP=1, the Step 3
+#      behavior) and without (the default since the I5 fix), version records
+#      off and on. With DAGGER_MP_MEM_TILE256=1, also one n=32768, tile 2048
+#      (256 tiles) run.
 #
 # Dagger comes from a worktree pinned at DAGGER_MP_COMMIT; the driver scripts
 # from DAGGER_MP_SCRIPTS, a snapshot taken at submit time.
@@ -15,7 +23,7 @@
 #SBATCH --job-name=dagger_mp_gpu_validate
 #SBATCH --output=logs/%x-%j.out
 #SBATCH --error=logs/%x-%j.err
-#SBATCH --time=03:30:00
+#SBATCH --time=04:30:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16
@@ -85,20 +93,39 @@ tail -4 "$OUT_DIR/smoke.log"
 
 # 2. Test matrix with the CUDA tests (a failure is recorded, the job goes on)
 echo "== test matrix (CUDA)"; date
+SPR=0; grep -qwE 'avx512_fp16|avx512_bf16' /proc/cpuinfo && SPR=1
+if [ -n "${DAGGER_MP_JULIA_CPU_TARGET:-}" ]; then TARGETS=("$DAGGER_MP_JULIA_CPU_TARGET")
+elif [ "$SPR" = 1 ]; then TARGETS=("sapphirerapids,-avx512fp16" "x86-64-v4" "sapphirerapids,-avx512bf16" "sapphirerapids,-avx512fp16,-avx512bf16")
+else TARGETS=(""); fi
+echo "host avx512_fp16/bf16: $SPR; CPU targets to try: ${TARGETS[*]:-native}"
 rc=0
 if [ "$DRY" = "1" ]; then echo "(dry run: tests skipped)" > "$OUT_DIR/tests-0w-cuda.log"; else
-"${J[@]}" "$WT/benchmark/run_test_matrix.jl" 0 > "$OUT_DIR/tests-0w-cuda.log" 2>&1 || rc=$?
+for t in "${TARGETS[@]}"; do
+    rc=0
+    if [ -z "$t" ]; then TJ=("${J[@]}"); else TJ=("$JULIA" -C "$t" -t "$THREADS" --project="$ENV_DIR"); fi
+    "${TJ[@]}" "$WT/benchmark/run_test_matrix.jl" 0 > "$OUT_DIR/tests-0w-cuda.log" 2>&1 || rc=$?
+    echo "tests-0w-cuda target=${t:-native}: exit=$rc" | tee -a "$OUT_DIR/summary.txt"
+    if grep -q 'LLVM ERROR' "$OUT_DIR/tests-0w-cuda.log"; then
+        cp "$OUT_DIR/tests-0w-cuda.log" "$OUT_DIR/tests-0w-cuda-llvmabort-${t:-native}.log"
+        grep -m1 'LLVM ERROR' "$OUT_DIR/tests-0w-cuda.log"
+        continue
+    fi
+    break
+done
 fi
 echo "tests-0w-cuda: exit=$rc" | tee -a "$OUT_DIR/summary.txt"
 grep -E 'test matrix,|cholesky_mp_gpu|Test Failed|Error During' "$OUT_DIR/tests-0w-cuda.log" | head -40 || true
 
-# 3. Memory over 20 calls (I5), records off and on
+# 3. Memory over 20 calls (I5): pool kept across calls (Step 3 behavior, for
+# the diagnosis), then the default, with version records off and on
 echo "== memory"; date
-for sc in false true; do
-    tag="mem-$N-$T-cache_$sc"
-    with_peak "$tag" "${J[@]}" "$DAGGER_MP_SCRIPTS/mp_gpu_memory.jl" \
-        "$OUT_DIR/$tag.csv" "$N" "$T" "$CALLS" 1e-6 shadow_cache=$sc > "$OUT_DIR/$tag.log" 2>&1
-    tail -3 "$OUT_DIR/$tag.log"
+for run in "keep false" "drain false" "drain true"; do
+    set -- $run
+    tag="mem-$N-$T-pool_$1-cache_$2"
+    keep=0; [ "$1" = keep ] && keep=1
+    with_peak "$tag" env DAGGER_MP_POOL_KEEP=$keep "${J[@]}" "$DAGGER_MP_SCRIPTS/mp_gpu_memory.jl" \
+        "$OUT_DIR/$tag.csv" "$N" "$T" "$CALLS" 1e-6 shadow_cache=$2 > "$OUT_DIR/$tag.log" 2>&1
+    grep -E '^call +(1|2|10|19|20) |growth|leak|ERROR' "$OUT_DIR/$tag.log" | cut -c1-300 || true
 done
 if [ "${DAGGER_MP_MEM_TILE256:-0}" = "1" ]; then
     tag="mem-$N256-$T256-tiles256"

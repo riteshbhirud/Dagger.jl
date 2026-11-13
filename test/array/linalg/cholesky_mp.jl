@@ -430,22 +430,41 @@ end
         # (no remotecall to self: AGENTS.md lesson 27)
         onall(f) = [p == myid() ? f() : remotecall_fetch(f, p) for p in procs()]
         ninuse() = onall(() -> Dagger.mp_pool_stats().ninuse)
+        idle() = onall(() -> sum(values(Dagger.mp_pool_stats().idle); init=0))
         n0 = ninuse()
-        a0 = Dagger.MP_POOL_ALLOCS[]
+        r0 = Dagger.MP_POOL_REUSES[]
         C0, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6)
-        a1 = Dagger.MP_POOL_ALLOCS[]
+        # No free buffer is kept after a call (else the free set ratchets up
+        # across calls)...
+        @test all(iszero, idle())
         for _ in 1:4
             C, _ = Dagger.cholesky_mp!(copy(DA); accuracy=1e-6)
             @test host_L(C) == host_L(C0)
+            @test all(iszero, idle())
         end
-        a2 = Dagger.MP_POOL_ALLOCS[]
+        # ...but free buffers are reused within a call (one process: the
+        # scratch conversions of later tasks reuse earlier tasks' buffers)
+        length(procs()) == 1 && @test Dagger.MP_POOL_REUSES[] > r0
         Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, shadow_cache=true)
         Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, recheck_on_factor=true)
         Dagger.gemm_mp!(zeros(Blocks(bs, bs), Float64, n, n), DA, DA; accuracy=1e-6)
         @test ninuse() == n0
-        # One process: the four repeated calls mostly reuse the first call's
-        # buffers (a few more scratch buffers may be in flight at once)
-        length(procs()) == 1 && @test a2 - a1 <= (a1 - a0) ÷ 2
+        @test all(iszero, idle())
+        # Every acquisition of each type was matched by a release
+        st = Dagger.mp_pool_stats_by_type()
+        @test all(s -> s.acquired - s.released == s.inuse, values(st))
+    end
+
+    @testset "pool leak check" begin
+        like = zeros(Float32, 2, 2)
+        local leaked
+        @test_throws ErrorException Dagger._mp_pool_balanced() do
+            leaked = Dagger.mp_acquire(Float32, like)
+            nothing
+        end
+        @test Dagger.mp_pool_is_inuse(leaked)
+        Dagger.mp_release!(leaked)
+        @test Dagger._mp_pool_balanced(() -> (Dagger.mp_release!(Dagger.mp_acquire(Float32, like)); 7)) == 7
     end
 
     @testset "GPU lattice: Float64, BFloat16, Float16" begin
