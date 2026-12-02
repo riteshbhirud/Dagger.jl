@@ -6,7 +6,7 @@
 # 1. Which step of cholesky_mp_gpu.jl leaves pool buffers in use: the pool's
 #    in-use count by type after each step that precedes I5 in that file.
 # 2. Device memory over 20 calls, the I5 test's problem (n=4096, tile 512,
-#    the test's lattice), for Dagger's Float64 `cholesky!` (control) and
+#    the test's lattice), for Dagger's Float64 `LinearAlgebra._chol!(D, LowerTriangular)` (control) and
 #    `cholesky_mp!`. Per call: CUDA's live bytes (`memory_stats().live`) and
 #    `used_memory()`, each measured right after GC (what the test does) and
 #    again after MemPool's release queue has had time to drain (AGENTS.md
