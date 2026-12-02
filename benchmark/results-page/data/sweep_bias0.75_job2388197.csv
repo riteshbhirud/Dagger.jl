@@ -1,0 +1,6 @@
+# date=2026-11-30T09:02:12.786 host=uri-gpu009 gpu=NVIDIA H100 80GB HBM3 ngpu=2 driver=13.5.0 runtime=13.4.0 cuBLAS=13.8.0 default_bias=0.5 bias=0.75
+# julia=1.12.6 threads=16 CUDA.jl=6.4.2 dagger_commit=b6342cd5 DAGGER_CUDA_TASK_POOL=1
+# pass=f64+bf16+f16 lattice=Float64/BFloat16/Float16 reps=3 (median; warmup excluded); tilesA/tilesB count tiles per lattice entry
+# floor = same kernels and precision maps in a plain CUDA.jl loop, no Dagger (benchmark/mp_floor_lib.jl); one GPU only
+pass,ngpu,n,tile,accuracy,variant,median_s,min_s,max_s,floor_s,floor_over_wall,tasks,overhead_us_per_task,conversions,residual,residual_over_accuracy,tilesA,tilesB,gpu_gpu_MiB,gpu_gpu_by_type_MiB,status
+f64+bf16+f16,2,32768,2048,0.0001,mp_f64_bias,1.802227,1.729550,1.979962,,,5257,,0,2.734e-15,2.734e-11,256/0/0,256/0/0,20608.0,Float64=20608.0,ok

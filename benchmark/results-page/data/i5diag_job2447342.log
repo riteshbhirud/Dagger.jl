@@ -1,0 +1,551 @@
+gpu017
+Mon Nov 30 08:48:21 UTC 2026
+name, driver_version
+NVIDIA A100-SXM4-80GB, 595.91.07
+##### series=float64 DAGGER_CUDA_TASK_POOL=1
+Mon Nov 30 08:48:21 UTC 2026
+
+== 1. pool buffers in use after each step before I5
+
+== 2. device memory over 20 calls, n=4096 tile 512
+Effective GPU memory usage: 1.13% (916.812 MiB/79.251 GiB)
+Memory pool usage: 21.013 MiB (352.000 MiB reserved)
+
+float64: before live=21.0 MiB used=21.0 MiB datastore=1
+float64 alloc call  1  after gc+reclaim: allocated   +239.0 reserved    +96.0   settled: allocated     +9.0 reserved    -32.0 reserved-but-free   290.0 device-used    -32.0 MiB
+float64 call  1  fast: live   +239.0 used   +239.0   slow: live     +9.0 used     +9.0 MiB   datastore +0   pool in use 0
+float64 alloc call  2  after gc+reclaim: allocated   +245.0 reserved    +96.0   settled: allocated    +11.0 reserved    -32.0 reserved-but-free   288.0 device-used    -32.0 MiB
+float64 call  2  fast: live   +245.0 used   +245.0   slow: live    +11.0 used    +11.0 MiB   datastore +0   pool in use 0
+float64 alloc call  3  after gc+reclaim: allocated   +251.0 reserved    +96.0   settled: allocated    +13.0 reserved    +32.0 reserved-but-free   350.0 device-used    +32.0 MiB
+float64 call  3  fast: live   +251.0 used   +251.0   slow: live    +13.0 used    +13.0 MiB   datastore +0   pool in use 0
+float64 alloc call  4  after gc+reclaim: allocated   +247.0 reserved   +128.0   settled: allocated     +1.0 reserved    -64.0 reserved-but-free   266.0 device-used    -64.0 MiB
+float64 call  4  fast: live   +247.0 used   +247.0   slow: live     +1.0 used     +1.0 MiB   datastore +0   pool in use 0
+float64 alloc call  5  after gc+reclaim: allocated   +251.0 reserved    +96.0   settled: allocated     +1.0 reserved    -32.0 reserved-but-free   298.0 device-used    -32.0 MiB
+float64 call  5  fast: live   +251.0 used   +251.0   slow: live     +1.0 used     +1.0 MiB   datastore +0   pool in use 0
+float64 alloc call  6  after gc+reclaim: allocated   +247.0 reserved    +96.0   settled: allocated     -3.0 reserved    -96.0 reserved-but-free   238.0 device-used    -96.0 MiB
+float64 call  6  fast: live   +247.0 used   +247.0   slow: live     -3.0 used     -3.0 MiB   datastore +0   pool in use 0
+float64 alloc call  7  after gc+reclaim: allocated   +249.0 reserved    +96.0   settled: allocated     +7.0 reserved    -32.0 reserved-but-free   292.0 device-used    -32.0 MiB
+float64 call  7  fast: live   +249.0 used   +249.0   slow: live     +7.0 used     +7.0 MiB   datastore +0   pool in use 0
+float64 alloc call  8  after gc+reclaim: allocated   +247.0 reserved   +128.0   settled: allocated     +5.0 reserved    +64.0 reserved-but-free   390.0 device-used    +64.0 MiB
+float64 call  8  fast: live   +247.0 used   +247.0   slow: live     +5.0 used     +5.0 MiB   datastore +0   pool in use 0
+float64 alloc call  9  after gc+reclaim: allocated   +251.0 reserved   +128.0   settled: allocated     +1.0 reserved    -64.0 reserved-but-free   266.0 device-used    -64.0 MiB
+float64 call  9  fast: live   +251.0 used   +251.0   slow: live     +1.0 used     +1.0 MiB   datastore +0   pool in use 0
+float64 alloc call 10  after gc+reclaim: allocated   +243.0 reserved   +128.0   settled: allocated     -7.0 reserved    -96.0 reserved-but-free   242.0 device-used    -96.0 MiB
+float64 call 10  fast: live   +243.0 used   +243.0   slow: live     -7.0 used     -7.0 MiB   datastore +0   pool in use 0
+float64 alloc call 11  after gc+reclaim: allocated   +245.0 reserved    +96.0   settled: allocated     -1.0 reserved    -64.0 reserved-but-free   268.0 device-used    -64.0 MiB
+float64 call 11  fast: live   +245.0 used   +245.0   slow: live     -1.0 used     -1.0 MiB   datastore +0   pool in use 0
+float64 alloc call 12  after gc+reclaim: allocated   +245.0 reserved    +96.0   settled: allocated     +7.0 reserved    -32.0 reserved-but-free   292.0 device-used    -32.0 MiB
+float64 call 12  fast: live   +245.0 used   +245.0   slow: live     +7.0 used     +7.0 MiB   datastore +0   pool in use 0
+float64 alloc call 13  after gc+reclaim: allocated   +249.0 reserved   +128.0   settled: allocated     -1.0 reserved    -32.0 reserved-but-free   300.0 device-used    -32.0 MiB
+float64 call 13  fast: live   +249.0 used   +249.0   slow: live     -1.0 used     -1.0 MiB   datastore +1   pool in use 0
+float64 alloc call 14  after gc+reclaim: allocated   +242.0 reserved    +96.0   settled: allocated     -8.0 reserved   -160.0 reserved-but-free   179.0 device-used   -160.0 MiB
+float64 call 14  fast: live   +242.0 used   +242.0   slow: live     -8.0 used     -8.0 MiB   datastore +3   pool in use 0
+float64 alloc call 15  after gc+reclaim: allocated   +242.0 reserved    +96.0   settled: allocated     +8.0 reserved    -32.0 reserved-but-free   291.0 device-used    -32.0 MiB
+float64 call 15  fast: live   +242.0 used   +242.0   slow: live     +8.0 used     +8.0 MiB   datastore +4   pool in use 0
+float64 alloc call 16  after gc+reclaim: allocated   +246.0 reserved    +96.0   settled: allocated     -4.0 reserved    -96.0 reserved-but-free   239.0 device-used    -96.0 MiB
+float64 call 16  fast: live   +246.0 used   +246.0   slow: live     -4.0 used     -4.0 MiB   datastore +4   pool in use 0
+float64 alloc call 17  after gc+reclaim: allocated   +244.0 reserved    +96.0   settled: allocated     -2.0 reserved    -32.0 reserved-but-free   301.0 device-used    -32.0 MiB
+float64 call 17  fast: live   +244.0 used   +244.0   slow: live     -2.0 used     -2.0 MiB   datastore +4   pool in use 0
+float64 alloc call 18  after gc+reclaim: allocated   +248.0 reserved    +96.0   settled: allocated     -2.0 reserved    -96.0 reserved-but-free   237.0 device-used    -96.0 MiB
+float64 call 18  fast: live   +248.0 used   +248.0   slow: live     -2.0 used     -2.0 MiB   datastore +4   pool in use 0
+float64 alloc call 19  after gc+reclaim: allocated   +252.0 reserved    +64.0   settled: allocated     +6.0 reserved    -96.0 reserved-but-free   229.0 device-used    -96.0 MiB
+float64 call 19  fast: live   +252.0 used   +252.0   slow: live     +6.0 used     +6.0 MiB   datastore +4   pool in use 0
+float64 alloc call 20  after gc+reclaim: allocated   +250.0 reserved    +64.0   settled: allocated     +4.0 reserved    -32.0 reserved-but-free   295.0 device-used    -32.0 MiB
+float64 call 20  fast: live   +250.0 used   +250.0   slow: live     +4.0 used     +4.0 MiB   datastore +4   pool in use 0
+float64 alloc call 21  after gc+reclaim: allocated   +240.0 reserved    +64.0   settled: allocated     +2.0 reserved    -96.0 reserved-but-free   233.0 device-used    -96.0 MiB
+float64 call 21  fast: live   +240.0 used   +240.0   slow: live     +2.0 used     +2.0 MiB   datastore +2   pool in use 0
+float64 alloc call 22  after gc+reclaim: allocated   +250.0 reserved    +64.0   settled: allocated    +16.0 reserved     +0.0 reserved-but-free   315.0 device-used     +0.0 MiB
+float64 call 22  fast: live   +250.0 used   +250.0   slow: live    +16.0 used    +16.0 MiB   datastore +2   pool in use 0
+float64 alloc call 23  after gc+reclaim: allocated   +244.0 reserved    +96.0   settled: allocated    +10.0 reserved    -32.0 reserved-but-free   289.0 device-used    -32.0 MiB
+float64 call 23  fast: live   +244.0 used   +244.0   slow: live    +10.0 used    +10.0 MiB   datastore +2   pool in use 0
+float64 alloc call 24  after gc+reclaim: allocated   +254.0 reserved    +96.0   settled: allocated    +16.0 reserved    +32.0 reserved-but-free   347.0 device-used    +32.0 MiB
+float64 call 24  fast: live   +254.0 used   +254.0   slow: live    +16.0 used    +16.0 MiB   datastore +2   pool in use 0
+float64 alloc call 25  after gc+reclaim: allocated   +258.0 reserved    +96.0   settled: allocated    +20.0 reserved    +32.0 reserved-but-free   343.0 device-used    +32.0 MiB
+float64 call 25  fast: live   +258.0 used   +258.0   slow: live    +20.0 used    +20.0 MiB   datastore +2   pool in use 0
+float64 alloc call 26  after gc+reclaim: allocated   +256.0 reserved    +96.0   settled: allocated     +6.0 reserved    -64.0 reserved-but-free   261.0 device-used    -64.0 MiB
+float64 call 26  fast: live   +256.0 used   +256.0   slow: live     +6.0 used     +6.0 MiB   datastore +2   pool in use 0
+float64 alloc call 27  after gc+reclaim: allocated   +242.0 reserved    +64.0   settled: allocated     +4.0 reserved    -96.0 reserved-but-free   231.0 device-used    -96.0 MiB
+float64 call 27  fast: live   +242.0 used   +242.0   slow: live     +4.0 used     +4.0 MiB   datastore +2   pool in use 0
+float64 alloc call 28  after gc+reclaim: allocated   +242.0 reserved    +64.0   settled: allocated     +0.0 reserved    -64.0 reserved-but-free   267.0 device-used    -64.0 MiB
+float64 call 28  fast: live   +242.0 used   +242.0   slow: live     +0.0 used     +0.0 MiB   datastore +2   pool in use 0
+float64 alloc call 29  after gc+reclaim: allocated   +248.0 reserved    +64.0   settled: allocated     -2.0 reserved    -96.0 reserved-but-free   237.0 device-used    -96.0 MiB
+float64 call 29  fast: live   +248.0 used   +248.0   slow: live     -2.0 used     -2.0 MiB   datastore +2   pool in use 0
+float64 alloc call 30  after gc+reclaim: allocated   +244.0 reserved    +64.0   settled: allocated    +14.0 reserved    -32.0 reserved-but-free   285.0 device-used    -32.0 MiB
+float64 call 30  fast: live   +244.0 used   +244.0   slow: live    +14.0 used    +14.0 MiB   datastore +2   pool in use 0
+float64 alloc call 31  after gc+reclaim: allocated   +262.0 reserved    +96.0   settled: allocated    +12.0 reserved    -64.0 reserved-but-free   255.0 device-used    -64.0 MiB
+float64 call 31  fast: live   +262.0 used   +262.0   slow: live    +12.0 used    +12.0 MiB   datastore +2   pool in use 0
+float64 alloc call 32  after gc+reclaim: allocated   +260.0 reserved    +96.0   settled: allocated    +18.0 reserved    -32.0 reserved-but-free   281.0 device-used    -32.0 MiB
+float64 call 32  fast: live   +260.0 used   +260.0   slow: live    +18.0 used    +18.0 MiB   datastore +2   pool in use 0
+float64 alloc call 33  after gc+reclaim: allocated   +248.0 reserved    +96.0   settled: allocated    +10.0 reserved    -32.0 reserved-but-free   289.0 device-used    -32.0 MiB
+float64 call 33  fast: live   +248.0 used   +248.0   slow: live    +10.0 used    +10.0 MiB   datastore +2   pool in use 0
+float64 alloc call 34  after gc+reclaim: allocated   +254.0 reserved    +96.0   settled: allocated    +24.0 reserved     +0.0 reserved-but-free   307.0 device-used     +0.0 MiB
+float64 call 34  fast: live   +254.0 used   +254.0   slow: live    +24.0 used    +24.0 MiB   datastore +2   pool in use 0
+float64 alloc call 35  after gc+reclaim: allocated   +270.0 reserved    +96.0   settled: allocated    +20.0 reserved    -32.0 reserved-but-free   279.0 device-used    -32.0 MiB
+float64 call 35  fast: live   +270.0 used   +270.0   slow: live    +20.0 used    +20.0 MiB   datastore +2   pool in use 0
+float64 alloc call 36  after gc+reclaim: allocated   +264.0 reserved    +96.0   settled: allocated    +22.0 reserved    +32.0 reserved-but-free   341.0 device-used    +32.0 MiB
+float64 call 36  fast: live   +264.0 used   +264.0   slow: live    +22.0 used    +22.0 MiB   datastore +2   pool in use 0
+float64 alloc call 37  after gc+reclaim: allocated   +260.0 reserved    +96.0   settled: allocated    +18.0 reserved    +32.0 reserved-but-free   345.0 device-used    +32.0 MiB
+float64 call 37  fast: live   +260.0 used   +260.0   slow: live    +18.0 used    +18.0 MiB   datastore +2   pool in use 0
+float64 alloc call 38  after gc+reclaim: allocated   +268.0 reserved    +96.0   settled: allocated    +22.0 reserved    +32.0 reserved-but-free   341.0 device-used    +32.0 MiB
+float64 call 38  fast: live   +268.0 used   +268.0   slow: live    +22.0 used    +22.0 MiB   datastore +2   pool in use 0
+float64 alloc call 39  after gc+reclaim: allocated   +252.0 reserved    +96.0   settled: allocated    +34.0 reserved    -64.0 reserved-but-free   233.0 device-used    -64.0 MiB
+float64 call 39  fast: live   +252.0 used   +252.0   slow: live    +34.0 used    +34.0 MiB   datastore +2   pool in use 0
+float64 alloc call 40  after gc+reclaim: allocated   +268.0 reserved    +96.0   settled: allocated    +38.0 reserved     +0.0 reserved-but-free   293.0 device-used     +0.0 MiB
+float64 call 40  fast: live   +268.0 used   +268.0   slow: live    +38.0 used    +38.0 MiB   datastore +2   pool in use 0
+float64 alloc call 41  after gc+reclaim: allocated   +290.0 reserved    +96.0   settled: allocated    +40.0 reserved     +0.0 reserved-but-free   291.0 device-used     +0.0 MiB
+float64 call 41  fast: live   +290.0 used   +290.0   slow: live    +40.0 used    +40.0 MiB   datastore +2   pool in use 0
+float64 alloc call 42  after gc+reclaim: allocated   +288.0 reserved    +96.0   settled: allocated    +50.0 reserved    +32.0 reserved-but-free   313.0 device-used    +32.0 MiB
+float64 call 42  fast: live   +288.0 used   +288.0   slow: live    +50.0 used    +50.0 MiB   datastore +2   pool in use 0
+float64 alloc call 43  after gc+reclaim: allocated   +298.0 reserved   +128.0   settled: allocated    +56.0 reserved    +64.0 reserved-but-free   339.0 device-used    +64.0 MiB
+float64 call 43  fast: live   +298.0 used   +298.0   slow: live    +56.0 used    +56.0 MiB   datastore +2   pool in use 0
+float64 alloc call 44  after gc+reclaim: allocated   +280.0 reserved   +128.0   settled: allocated    +30.0 reserved    -32.0 reserved-but-free   269.0 device-used    -32.0 MiB
+float64 call 44  fast: live   +280.0 used   +280.0   slow: live    +30.0 used    +30.0 MiB   datastore +2   pool in use 0
+float64 alloc call 45  after gc+reclaim: allocated   +274.0 reserved    +96.0   settled: allocated    +24.0 reserved     +0.0 reserved-but-free   307.0 device-used     +0.0 MiB
+float64 call 45  fast: live   +274.0 used   +274.0   slow: live    +24.0 used    +24.0 MiB   datastore +2   pool in use 0
+float64 alloc call 46  after gc+reclaim: allocated   +274.0 reserved    +96.0   settled: allocated    +24.0 reserved    +32.0 reserved-but-free   339.0 device-used    +32.0 MiB
+float64 call 46  fast: live   +274.0 used   +274.0   slow: live    +24.0 used    +24.0 MiB   datastore +2   pool in use 0
+float64 alloc call 47  after gc+reclaim: allocated   +276.0 reserved    +96.0   settled: allocated    +30.0 reserved     +0.0 reserved-but-free   301.0 device-used     +0.0 MiB
+float64 call 47  fast: live   +276.0 used   +276.0   slow: live    +30.0 used    +30.0 MiB   datastore +2   pool in use 0
+float64 alloc call 48  after gc+reclaim: allocated   +274.0 reserved    +96.0   settled: allocated    +24.0 reserved     +0.0 reserved-but-free   307.0 device-used     +0.0 MiB
+float64 call 48  fast: live   +274.0 used   +274.0   slow: live    +24.0 used    +24.0 MiB   datastore +2   pool in use 0
+float64 alloc call 49  after gc+reclaim: allocated   +278.0 reserved    +96.0   settled: allocated    +28.0 reserved     +0.0 reserved-but-free   303.0 device-used     +0.0 MiB
+float64 call 49  fast: live   +278.0 used   +278.0   slow: live    +28.0 used    +28.0 MiB   datastore +2   pool in use 0
+float64 alloc call 50  after gc+reclaim: allocated   +276.0 reserved    +96.0   settled: allocated    +30.0 reserved     +0.0 reserved-but-free   301.0 device-used     +0.0 MiB
+float64 call 50  fast: live   +276.0 used   +276.0   slow: live    +30.0 used    +30.0 MiB   datastore +2   pool in use 0
+float64 alloc call 51  after gc+reclaim: allocated   +282.0 reserved    +96.0   settled: allocated    +32.0 reserved    +32.0 reserved-but-free   331.0 device-used    +32.0 MiB
+float64 call 51  fast: live   +282.0 used   +282.0   slow: live    +32.0 used    +32.0 MiB   datastore +2   pool in use 0
+float64 alloc call 52  after gc+reclaim: allocated   +278.0 reserved    +96.0   settled: allocated    +28.0 reserved     +0.0 reserved-but-free   303.0 device-used     +0.0 MiB
+float64 call 52  fast: live   +278.0 used   +278.0   slow: live    +28.0 used    +28.0 MiB   datastore +2   pool in use 0
+float64 alloc call 53  after gc+reclaim: allocated   +280.0 reserved    +96.0   settled: allocated    +34.0 reserved    +32.0 reserved-but-free   329.0 device-used    +32.0 MiB
+float64 call 53  fast: live   +280.0 used   +280.0   slow: live    +34.0 used    +34.0 MiB   datastore +2   pool in use 0
+float64 alloc call 54  after gc+reclaim: allocated   +280.0 reserved    +96.0   settled: allocated    +42.0 reserved    +32.0 reserved-but-free   321.0 device-used    +32.0 MiB
+float64 call 54  fast: live   +280.0 used   +280.0   slow: live    +42.0 used    +42.0 MiB   datastore +3   pool in use 0
+float64 alloc call 55  after gc+reclaim: allocated   +288.0 reserved   +128.0   settled: allocated    +42.0 reserved     +0.0 reserved-but-free   289.0 device-used     +0.0 MiB
+float64 call 55  fast: live   +288.0 used   +288.0   slow: live    +42.0 used    +42.0 MiB   datastore +4   pool in use 0
+float64 alloc call 56  after gc+reclaim: allocated   +284.0 reserved   +128.0   settled: allocated    +38.0 reserved    +32.0 reserved-but-free   325.0 device-used    +32.0 MiB
+float64 call 56  fast: live   +284.0 used   +284.0   slow: live    +38.0 used    +38.0 MiB   datastore +4   pool in use 0
+float64 alloc call 57  after gc+reclaim: allocated   +252.0 reserved    +96.0   settled: allocated    +30.0 reserved    +96.0 reserved-but-free   397.0 device-used    +96.0 MiB
+float64 call 57  fast: live   +252.0 used   +252.0   slow: live    +30.0 used    +30.0 MiB   datastore +4   pool in use 0
+float64 alloc call 58  after gc+reclaim: allocated   +276.0 reserved    +96.0   settled: allocated    +30.0 reserved    +96.0 reserved-but-free   397.0 device-used    +96.0 MiB
+float64 call 58  fast: live   +276.0 used   +276.0   slow: live    +30.0 used    +30.0 MiB   datastore +4   pool in use 0
+float64 alloc call 59  after gc+reclaim: allocated   +266.0 reserved    +96.0   settled: allocated    +20.0 reserved    +64.0 reserved-but-free   375.0 device-used    +64.0 MiB
+float64 call 59  fast: live   +266.0 used   +266.0   slow: live    +20.0 used    +20.0 MiB   datastore +4   pool in use 0
+float64 alloc call 60  after gc+reclaim: allocated   +276.0 reserved    +96.0   settled: allocated    +46.0 reserved    +96.0 reserved-but-free   381.0 device-used    +96.0 MiB
+float64 call 60  fast: live   +276.0 used   +276.0   slow: live    +46.0 used    +46.0 MiB   datastore +4   pool in use 0
+Effective GPU memory usage: 1.25% (1012.812 MiB/79.251 GiB)
+Memory pool usage: 67.013 MiB (448.000 MiB reserved)
+
+float64 after 30 s more: live +46.0 used +46.0 MiB datastore +4
+heap snapshot: /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/job_snapshots/i5diag-2x2-wip20261129/heap/heap-float64-1970157.heapsnapshot
+
+== done
+##### series=float64 DAGGER_CUDA_TASK_POOL=0
+Mon Nov 30 08:57:46 UTC 2026
+
+== 1. pool buffers in use after each step before I5
+
+== 2. device memory over 20 calls, n=4096 tile 512
+Effective GPU memory usage: 0.75% (610.812 MiB/79.251 GiB)
+Memory pool usage: 3.009 MiB (128.000 MiB reserved)
+
+float64: before live=3.0 MiB used=3.0 MiB datastore=3
+float64 alloc call  1  after gc+reclaim: allocated   +152.0 reserved   +224.0   settled: allocated    +34.0 reserved   +128.0 reserved-but-free   219.0 device-used   +128.0 MiB
+float64 call  1  fast: live   +152.0 used   +152.0   slow: live    +34.0 used    +34.0 MiB   datastore +0   pool in use 0
+float64 alloc call  2  after gc+reclaim: allocated   +154.0 reserved   +256.0   settled: allocated    +26.0 reserved    +96.0 reserved-but-free   195.0 device-used    +96.0 MiB
+float64 call  2  fast: live   +154.0 used   +154.0   slow: live    +26.0 used    +26.0 MiB   datastore +0   pool in use 0
+float64 alloc call  3  after gc+reclaim: allocated   +138.0 reserved   +256.0   settled: allocated    +10.0 reserved    +96.0 reserved-but-free   211.0 device-used    +96.0 MiB
+float64 call  3  fast: live   +138.0 used   +138.0   slow: live    +10.0 used    +10.0 MiB   datastore +0   pool in use 0
+float64 alloc call  4  after gc+reclaim: allocated   +132.0 reserved   +224.0   settled: allocated     +4.0 reserved    +32.0 reserved-but-free   153.0 device-used    +32.0 MiB
+float64 call  4  fast: live   +132.0 used   +132.0   slow: live     +4.0 used     +4.0 MiB   datastore +0   pool in use 0
+float64 alloc call  5  after gc+reclaim: allocated   +132.0 reserved   +160.0   settled: allocated     +4.0 reserved    +32.0 reserved-but-free   153.0 device-used    +32.0 MiB
+float64 call  5  fast: live   +132.0 used   +132.0   slow: live     +4.0 used     +4.0 MiB   datastore +0   pool in use 0
+float64 alloc call  6  after gc+reclaim: allocated   +132.0 reserved   +160.0   settled: allocated     +4.0 reserved    +32.0 reserved-but-free   153.0 device-used    +32.0 MiB
+float64 call  6  fast: live   +132.0 used   +132.0   slow: live     +4.0 used     +4.0 MiB   datastore +0   pool in use 0
+float64 alloc call  7  after gc+reclaim: allocated   +132.0 reserved   +160.0   settled: allocated     +6.0 reserved    +32.0 reserved-but-free   151.0 device-used    +32.0 MiB
+float64 call  7  fast: live   +132.0 used   +132.0   slow: live     +6.0 used     +6.0 MiB   datastore +0   pool in use 0
+float64 alloc call  8  after gc+reclaim: allocated   +130.0 reserved   +128.0   settled: allocated     +2.0 reserved     +0.0 reserved-but-free   123.0 device-used     +0.0 MiB
+float64 call  8  fast: live   +130.0 used   +130.0   slow: live     +2.0 used     +2.0 MiB   datastore +0   pool in use 0
+float64 alloc call  9  after gc+reclaim: allocated   +134.0 reserved   +160.0   settled: allocated     +6.0 reserved    +32.0 reserved-but-free   151.0 device-used    +32.0 MiB
+float64 call  9  fast: live   +134.0 used   +134.0   slow: live     +6.0 used     +6.0 MiB   datastore +1   pool in use 0
+float64 alloc call 10  after gc+reclaim: allocated   +134.0 reserved   +160.0   settled: allocated    +12.0 reserved    +64.0 reserved-but-free   177.0 device-used    +74.0 MiB
+float64 call 10  fast: live   +134.0 used   +134.0   slow: live    +12.0 used    +12.0 MiB   datastore +2   pool in use 0
+float64 alloc call 11  after gc+reclaim: allocated   +134.0 reserved   +160.0   settled: allocated     +6.0 reserved    +32.0 reserved-but-free   151.0 device-used    +32.0 MiB
+float64 call 11  fast: live   +134.0 used   +134.0   slow: live     +6.0 used     +6.0 MiB   datastore +2   pool in use 0
+float64 alloc call 12  after gc+reclaim: allocated   +134.0 reserved   +192.0   settled: allocated    +12.0 reserved   +160.0 reserved-but-free   273.0 device-used   +170.0 MiB
+float64 call 12  fast: live   +134.0 used   +134.0   slow: live    +12.0 used    +12.0 MiB   datastore +2   pool in use 0
+float64 alloc call 13  after gc+reclaim: allocated   +160.0 reserved   +256.0   settled: allocated    +42.0 reserved   +224.0 reserved-but-free   307.0 device-used   +224.0 MiB
+float64 call 13  fast: live   +160.0 used   +160.0   slow: live    +42.0 used    +42.0 MiB   datastore +2   pool in use 0
+float64 alloc call 14  after gc+reclaim: allocated   +168.0 reserved   +320.0   settled: allocated    +40.0 reserved   +224.0 reserved-but-free   309.0 device-used   +224.0 MiB
+float64 call 14  fast: live   +168.0 used   +168.0   slow: live    +40.0 used    +40.0 MiB   datastore +2   pool in use 0
+float64 alloc call 15  after gc+reclaim: allocated   +157.0 reserved   +320.0   settled: allocated    +21.0 reserved   +160.0 reserved-but-free   264.0 device-used   +160.0 MiB
+float64 call 15  fast: live   +157.0 used   +157.0   slow: live    +21.0 used    +21.0 MiB   datastore +0   pool in use 0
+float64 alloc call 16  after gc+reclaim: allocated   +137.0 reserved   +160.0   settled: allocated     +9.0 reserved    +96.0 reserved-but-free   212.0 device-used    +96.0 MiB
+float64 call 16  fast: live   +137.0 used   +137.0   slow: live     +9.0 used     +9.0 MiB   datastore +0   pool in use 0
+float64 alloc call 17  after gc+reclaim: allocated   +139.0 reserved   +192.0   settled: allocated    +11.0 reserved    +96.0 reserved-but-free   210.0 device-used    +96.0 MiB
+float64 call 17  fast: live   +139.0 used   +139.0   slow: live    +11.0 used    +11.0 MiB   datastore +0   pool in use 0
+float64 alloc call 18  after gc+reclaim: allocated   +171.0 reserved   +256.0   settled: allocated    +29.0 reserved   +160.0 reserved-but-free   256.0 device-used   +174.0 MiB
+float64 call 18  fast: live   +171.0 used   +171.0   slow: live    +29.0 used    +29.0 MiB   datastore +0   pool in use 0
+float64 alloc call 19  after gc+reclaim: allocated   +153.0 reserved   +256.0   settled: allocated    +25.0 reserved   +160.0 reserved-but-free   260.0 device-used   +160.0 MiB
+float64 call 19  fast: live   +153.0 used   +153.0   slow: live    +25.0 used    +25.0 MiB   datastore +0   pool in use 0
+float64 alloc call 20  after gc+reclaim: allocated   +165.0 reserved   +288.0   settled: allocated    +45.0 reserved   +192.0 reserved-but-free   272.0 device-used   +192.0 MiB
+float64 call 20  fast: live   +165.0 used   +165.0   slow: live    +45.0 used    +45.0 MiB   datastore +0   pool in use 0
+float64 alloc call 21  after gc+reclaim: allocated   +155.0 reserved   +320.0   settled: allocated    +27.0 reserved   +224.0 reserved-but-free   322.0 device-used   +224.0 MiB
+float64 call 21  fast: live   +155.0 used   +155.0   slow: live    +27.0 used    +27.0 MiB   datastore +0   pool in use 0
+float64 alloc call 22  after gc+reclaim: allocated   +157.0 reserved   +288.0   settled: allocated    +31.0 reserved   +288.0 reserved-but-free   382.0 device-used   +288.0 MiB
+float64 call 22  fast: live   +157.0 used   +157.0   slow: live    +31.0 used    +31.0 MiB   datastore +0   pool in use 0
+float64 alloc call 23  after gc+reclaim: allocated   +155.0 reserved   +320.0   settled: allocated    +27.0 reserved   +224.0 reserved-but-free   322.0 device-used   +224.0 MiB
+float64 call 23  fast: live   +155.0 used   +155.0   slow: live    +27.0 used    +27.0 MiB   datastore +1   pool in use 0
+float64 alloc call 24  after gc+reclaim: allocated   +153.0 reserved   +256.0   settled: allocated    +25.0 reserved   +160.0 reserved-but-free   260.0 device-used   +160.0 MiB
+float64 call 24  fast: live   +153.0 used   +153.0   slow: live    +25.0 used    +25.0 MiB   datastore +3   pool in use 0
+float64 alloc call 25  after gc+reclaim: allocated   +137.0 reserved   +192.0   settled: allocated     +9.0 reserved    +64.0 reserved-but-free   180.0 device-used    +64.0 MiB
+float64 call 25  fast: live   +137.0 used   +137.0   slow: live     +9.0 used     +9.0 MiB   datastore +4   pool in use 0
+float64 alloc call 26  after gc+reclaim: allocated   +137.0 reserved   +224.0   settled: allocated     +9.0 reserved    +96.0 reserved-but-free   212.0 device-used    +96.0 MiB
+float64 call 26  fast: live   +137.0 used   +137.0   slow: live     +9.0 used     +9.0 MiB   datastore +2   pool in use 0
+float64 alloc call 27  after gc+reclaim: allocated   +139.0 reserved   +256.0   settled: allocated    +13.0 reserved   +128.0 reserved-but-free   240.0 device-used   +128.0 MiB
+float64 call 27  fast: live   +139.0 used   +139.0   slow: live    +13.0 used    +13.0 MiB   datastore +0   pool in use 0
+float64 alloc call 28  after gc+reclaim: allocated   +137.0 reserved   +224.0   settled: allocated    +11.0 reserved    +96.0 reserved-but-free   210.0 device-used   +110.0 MiB
+float64 call 28  fast: live   +137.0 used   +137.0   slow: live    +11.0 used    +11.0 MiB   datastore +0   pool in use 0
+float64 alloc call 29  after gc+reclaim: allocated   +137.0 reserved   +224.0   settled: allocated     +9.0 reserved    +96.0 reserved-but-free   212.0 device-used    +96.0 MiB
+float64 call 29  fast: live   +137.0 used   +137.0   slow: live     +9.0 used     +9.0 MiB   datastore +0   pool in use 0
+float64 alloc call 30  after gc+reclaim: allocated   +173.0 reserved   +256.0   settled: allocated    +45.0 reserved   +128.0 reserved-but-free   208.0 device-used   +128.0 MiB
+float64 call 30  fast: live   +173.0 used   +173.0   slow: live    +45.0 used    +45.0 MiB   datastore +0   pool in use 0
+float64 alloc call 31  after gc+reclaim: allocated   +151.0 reserved   +224.0   settled: allocated    +23.0 reserved    +96.0 reserved-but-free   198.0 device-used    +96.0 MiB
+float64 call 31  fast: live   +151.0 used   +151.0   slow: live    +23.0 used    +23.0 MiB   datastore -2   pool in use 0
+float64 alloc call 32  after gc+reclaim: allocated   +157.0 reserved   +256.0   settled: allocated    +33.0 reserved   +160.0 reserved-but-free   252.0 device-used   +160.0 MiB
+float64 call 32  fast: live   +157.0 used   +157.0   slow: live    +33.0 used    +33.0 MiB   datastore -2   pool in use 0
+float64 alloc call 33  after gc+reclaim: allocated   +157.0 reserved   +288.0   settled: allocated    +29.0 reserved   +160.0 reserved-but-free   256.0 device-used   +160.0 MiB
+float64 call 33  fast: live   +157.0 used   +157.0   slow: live    +29.0 used    +29.0 MiB   datastore -2   pool in use 0
+float64 alloc call 34  after gc+reclaim: allocated   +173.0 reserved   +288.0   settled: allocated    +49.0 reserved   +192.0 reserved-but-free   268.0 device-used   +192.0 MiB
+float64 call 34  fast: live   +173.0 used   +173.0   slow: live    +49.0 used    +49.0 MiB   datastore -1   pool in use 0
+float64 alloc call 35  after gc+reclaim: allocated   +163.0 reserved   +256.0   settled: allocated    +35.0 reserved   +160.0 reserved-but-free   250.0 device-used   +160.0 MiB
+float64 call 35  fast: live   +163.0 used   +163.0   slow: live    +35.0 used    +35.0 MiB   datastore +0   pool in use 0
+float64 alloc call 36  after gc+reclaim: allocated   +165.0 reserved   +288.0   settled: allocated    +37.0 reserved   +160.0 reserved-but-free   248.0 device-used   +160.0 MiB
+float64 call 36  fast: live   +165.0 used   +165.0   slow: live    +37.0 used    +37.0 MiB   datastore +0   pool in use 0
+float64 alloc call 37  after gc+reclaim: allocated   +157.0 reserved   +224.0   settled: allocated    +31.0 reserved    +96.0 reserved-but-free   190.0 device-used    +96.0 MiB
+float64 call 37  fast: live   +157.0 used   +157.0   slow: live    +31.0 used    +31.0 MiB   datastore +0   pool in use 0
+float64 alloc call 38  after gc+reclaim: allocated   +147.0 reserved   +224.0   settled: allocated    +19.0 reserved    +64.0 reserved-but-free   170.0 device-used    +64.0 MiB
+float64 call 38  fast: live   +147.0 used   +147.0   slow: live    +19.0 used    +19.0 MiB   datastore +0   pool in use 0
+float64 alloc call 39  after gc+reclaim: allocated   +155.0 reserved   +256.0   settled: allocated    +27.0 reserved   +128.0 reserved-but-free   226.0 device-used   +128.0 MiB
+float64 call 39  fast: live   +155.0 used   +155.0   slow: live    +27.0 used    +27.0 MiB   datastore -2   pool in use 0
+float64 alloc call 40  after gc+reclaim: allocated   +163.0 reserved   +256.0   settled: allocated    +35.0 reserved   +128.0 reserved-but-free   218.0 device-used   +128.0 MiB
+float64 call 40  fast: live   +163.0 used   +163.0   slow: live    +35.0 used    +35.0 MiB   datastore -1   pool in use 0
+float64 alloc call 41  after gc+reclaim: allocated   +161.0 reserved   +256.0   settled: allocated    +33.0 reserved   +128.0 reserved-but-free   220.0 device-used   +128.0 MiB
+float64 call 41  fast: live   +161.0 used   +161.0   slow: live    +33.0 used    +33.0 MiB   datastore +0   pool in use 0
+float64 alloc call 42  after gc+reclaim: allocated   +163.0 reserved   +320.0   settled: allocated    +35.0 reserved   +160.0 reserved-but-free   250.0 device-used   +160.0 MiB
+float64 call 42  fast: live   +163.0 used   +163.0   slow: live    +35.0 used    +35.0 MiB   datastore +0   pool in use 0
+float64 alloc call 43  after gc+reclaim: allocated   +169.0 reserved   +320.0   settled: allocated    +41.0 reserved   +192.0 reserved-but-free   276.0 device-used   +192.0 MiB
+float64 call 43  fast: live   +169.0 used   +169.0   slow: live    +41.0 used    +41.0 MiB   datastore +0   pool in use 0
+float64 alloc call 44  after gc+reclaim: allocated   +169.0 reserved   +320.0   settled: allocated    +41.0 reserved   +192.0 reserved-but-free   276.0 device-used   +192.0 MiB
+float64 call 44  fast: live   +169.0 used   +169.0   slow: live    +41.0 used    +41.0 MiB   datastore +1   pool in use 0
+float64 alloc call 45  after gc+reclaim: allocated   +169.0 reserved   +320.0   settled: allocated    +41.0 reserved   +192.0 reserved-but-free   276.0 device-used   +192.0 MiB
+float64 call 45  fast: live   +169.0 used   +169.0   slow: live    +41.0 used    +41.0 MiB   datastore +2   pool in use 0
+float64 alloc call 46  after gc+reclaim: allocated   +165.0 reserved   +320.0   settled: allocated    +37.0 reserved   +192.0 reserved-but-free   280.0 device-used   +192.0 MiB
+float64 call 46  fast: live   +165.0 used   +165.0   slow: live    +37.0 used    +37.0 MiB   datastore +2   pool in use 0
+float64 alloc call 47  after gc+reclaim: allocated   +159.0 reserved   +320.0   settled: allocated    +31.0 reserved   +160.0 reserved-but-free   254.0 device-used   +160.0 MiB
+float64 call 47  fast: live   +159.0 used   +159.0   slow: live    +31.0 used    +31.0 MiB   datastore +2   pool in use 0
+float64 alloc call 48  after gc+reclaim: allocated   +157.0 reserved   +288.0   settled: allocated    +29.0 reserved   +160.0 reserved-but-free   256.0 device-used   +160.0 MiB
+float64 call 48  fast: live   +157.0 used   +157.0   slow: live    +29.0 used    +29.0 MiB   datastore +2   pool in use 0
+float64 alloc call 49  after gc+reclaim: allocated   +165.0 reserved   +320.0   settled: allocated    +39.0 reserved   +192.0 reserved-but-free   278.0 device-used   +192.0 MiB
+float64 call 49  fast: live   +165.0 used   +165.0   slow: live    +39.0 used    +39.0 MiB   datastore +2   pool in use 0
+float64 alloc call 50  after gc+reclaim: allocated   +169.0 reserved   +320.0   settled: allocated    +41.0 reserved   +192.0 reserved-but-free   276.0 device-used   +192.0 MiB
+float64 call 50  fast: live   +169.0 used   +169.0   slow: live    +41.0 used    +41.0 MiB   datastore +0   pool in use 0
+float64 alloc call 51  after gc+reclaim: allocated   +167.0 reserved   +320.0   settled: allocated    +39.0 reserved   +192.0 reserved-but-free   278.0 device-used   +192.0 MiB
+float64 call 51  fast: live   +167.0 used   +167.0   slow: live    +39.0 used    +39.0 MiB   datastore +0   pool in use 0
+float64 alloc call 52  after gc+reclaim: allocated   +173.0 reserved   +320.0   settled: allocated    +45.0 reserved   +192.0 reserved-but-free   272.0 device-used   +192.0 MiB
+float64 call 52  fast: live   +173.0 used   +173.0   slow: live    +45.0 used    +45.0 MiB   datastore +0   pool in use 0
+float64 alloc call 53  after gc+reclaim: allocated   +173.0 reserved   +320.0   settled: allocated    +45.0 reserved   +192.0 reserved-but-free   272.0 device-used   +192.0 MiB
+float64 call 53  fast: live   +173.0 used   +173.0   slow: live    +45.0 used    +45.0 MiB   datastore +0   pool in use 0
+float64 alloc call 54  after gc+reclaim: allocated   +173.0 reserved   +288.0   settled: allocated    +45.0 reserved   +192.0 reserved-but-free   272.0 device-used   +192.0 MiB
+float64 call 54  fast: live   +173.0 used   +173.0   slow: live    +45.0 used    +45.0 MiB   datastore +0   pool in use 0
+float64 alloc call 55  after gc+reclaim: allocated   +179.0 reserved   +320.0   settled: allocated    +57.0 reserved   +224.0 reserved-but-free   292.0 device-used   +224.0 MiB
+float64 call 55  fast: live   +179.0 used   +179.0   slow: live    +57.0 used    +57.0 MiB   datastore +0   pool in use 0
+float64 alloc call 56  after gc+reclaim: allocated   +185.0 reserved   +320.0   settled: allocated    +75.0 reserved   +288.0 reserved-but-free   338.0 device-used   +288.0 MiB
+float64 call 56  fast: live   +185.0 used   +185.0   slow: live    +75.0 used    +75.0 MiB   datastore +1   pool in use 0
+float64 alloc call 57  after gc+reclaim: allocated   +191.0 reserved   +320.0   settled: allocated    +63.0 reserved   +256.0 reserved-but-free   318.0 device-used   +256.0 MiB
+float64 call 57  fast: live   +191.0 used   +191.0   slow: live    +63.0 used    +63.0 MiB   datastore +2   pool in use 0
+float64 alloc call 58  after gc+reclaim: allocated   +177.0 reserved   +320.0   settled: allocated    +57.0 reserved   +224.0 reserved-but-free   292.0 device-used   +224.0 MiB
+float64 call 58  fast: live   +177.0 used   +177.0   slow: live    +57.0 used    +57.0 MiB   datastore +2   pool in use 0
+float64 alloc call 59  after gc+reclaim: allocated   +177.0 reserved   +288.0   settled: allocated    +49.0 reserved   +224.0 reserved-but-free   300.0 device-used   +224.0 MiB
+float64 call 59  fast: live   +177.0 used   +177.0   slow: live    +49.0 used    +49.0 MiB   datastore +2   pool in use 0
+float64 alloc call 60  after gc+reclaim: allocated   +175.0 reserved   +320.0   settled: allocated    +49.0 reserved   +224.0 reserved-but-free   300.0 device-used   +224.0 MiB
+float64 call 60  fast: live   +175.0 used   +175.0   slow: live    +49.0 used    +49.0 MiB   datastore +0   pool in use 0
+Effective GPU memory usage: 1.03% (834.812 MiB/79.251 GiB)
+Memory pool usage: 52.009 MiB (352.000 MiB reserved)
+
+float64 after 30 s more: live +49.0 used +49.0 MiB datastore +0
+
+== done
+##### series=mixed DAGGER_CUDA_TASK_POOL=1
+Mon Nov 30 09:06:34 UTC 2026
+
+== 1. pool buffers in use after each step before I5
+
+== 2. device memory over 20 calls, n=4096 tile 512
+Effective GPU memory usage: 1.05% (852.812 MiB/79.251 GiB)
+Memory pool usage: 14.004 MiB (288.000 MiB reserved)
+
+mixed: before live=14.0 MiB used=14.0 MiB datastore=1
+mixed alloc call  1  after gc+reclaim: allocated   +246.0 reserved   +160.0   settled: allocated     +8.0 reserved    -32.0 reserved-but-free   234.0 device-used    -32.0 MiB
+mixed call  1  fast: live   +246.0 used   +246.0   slow: live     +8.0 used     +8.0 MiB   datastore +0   pool in use 0
+mixed alloc call  2  after gc+reclaim: allocated   +244.0 reserved   +160.0   settled: allocated    +14.0 reserved    -64.0 reserved-but-free   196.0 device-used    -64.0 MiB
+mixed call  2  fast: live   +244.0 used   +244.0   slow: live    +14.0 used    +14.0 MiB   datastore +0   pool in use 0
+mixed alloc call  3  after gc+reclaim: allocated   +246.0 reserved   +128.0   settled: allocated    +16.0 reserved     +0.0 reserved-but-free   258.0 device-used     +0.0 MiB
+mixed call  3  fast: live   +246.0 used   +246.0   slow: live    +16.0 used    +16.0 MiB   datastore +0   pool in use 0
+mixed alloc call  4  after gc+reclaim: allocated   +256.0 reserved   +160.0   settled: allocated    +10.0 reserved     +0.0 reserved-but-free   264.0 device-used     +0.0 MiB
+mixed call  4  fast: live   +256.0 used   +256.0   slow: live    +10.0 used    +10.0 MiB   datastore +0   pool in use 0
+mixed alloc call  5  after gc+reclaim: allocated   +252.0 reserved   +128.0   settled: allocated    +22.0 reserved     +0.0 reserved-but-free   252.0 device-used     +0.0 MiB
+mixed call  5  fast: live   +252.0 used   +252.0   slow: live    +22.0 used    +22.0 MiB   datastore +0   pool in use 0
+mixed alloc call  6  after gc+reclaim: allocated   +270.0 reserved   +160.0   settled: allocated    +24.0 reserved    +32.0 reserved-but-free   282.0 device-used    +32.0 MiB
+mixed call  6  fast: live   +270.0 used   +270.0   slow: live    +24.0 used    +24.0 MiB   datastore +0   pool in use 0
+mixed alloc call  7  after gc+reclaim: allocated   +262.0 reserved   +160.0   settled: allocated    +28.0 reserved    +64.0 reserved-but-free   310.0 device-used    +64.0 MiB
+mixed call  7  fast: live   +262.0 used   +262.0   slow: live    +28.0 used    +28.0 MiB   datastore +0   pool in use 0
+mixed alloc call  8  after gc+reclaim: allocated   +262.0 reserved   +160.0   settled: allocated    +12.0 reserved    +32.0 reserved-but-free   294.0 device-used    +32.0 MiB
+mixed call  8  fast: live   +262.0 used   +262.0   slow: live    +12.0 used    +12.0 MiB   datastore +0   pool in use 0
+mixed alloc call  9  after gc+reclaim: allocated   +264.0 reserved   +128.0   settled: allocated    +18.0 reserved    +64.0 reserved-but-free   320.0 device-used    +64.0 MiB
+mixed call  9  fast: live   +264.0 used   +264.0   slow: live    +18.0 used    +18.0 MiB   datastore +1   pool in use 0
+mixed alloc call 10  after gc+reclaim: allocated   +266.0 reserved   +160.0   settled: allocated    +24.0 reserved    +32.0 reserved-but-free   282.0 device-used    +32.0 MiB
+mixed call 10  fast: live   +266.0 used   +266.0   slow: live    +24.0 used    +24.0 MiB   datastore +2   pool in use 0
+mixed alloc call 11  after gc+reclaim: allocated   +262.0 reserved   +160.0   settled: allocated    +12.0 reserved    +32.0 reserved-but-free   294.0 device-used    +32.0 MiB
+mixed call 11  fast: live   +262.0 used   +262.0   slow: live    +12.0 used    +12.0 MiB   datastore +2   pool in use 0
+mixed alloc call 12  after gc+reclaim: allocated   +262.0 reserved   +128.0   settled: allocated    +28.0 reserved    +96.0 reserved-but-free   342.0 device-used    +96.0 MiB
+mixed call 12  fast: live   +262.0 used   +262.0   slow: live    +28.0 used    +28.0 MiB   datastore +2   pool in use 0
+mixed alloc call 13  after gc+reclaim: allocated   +270.0 reserved   +160.0   settled: allocated    +24.0 reserved    +32.0 reserved-but-free   282.0 device-used    +32.0 MiB
+mixed call 13  fast: live   +270.0 used   +270.0   slow: live    +24.0 used    +24.0 MiB   datastore +2   pool in use 0
+mixed alloc call 14  after gc+reclaim: allocated   +270.0 reserved   +160.0   settled: allocated    +20.0 reserved    +32.0 reserved-but-free   286.0 device-used    +32.0 MiB
+mixed call 14  fast: live   +270.0 used   +270.0   slow: live    +20.0 used    +20.0 MiB   datastore +2   pool in use 0
+mixed alloc call 15  after gc+reclaim: allocated   +268.0 reserved   +160.0   settled: allocated    +18.0 reserved    +32.0 reserved-but-free   288.0 device-used    +32.0 MiB
+mixed call 15  fast: live   +268.0 used   +268.0   slow: live    +18.0 used    +18.0 MiB   datastore +2   pool in use 0
+mixed alloc call 16  after gc+reclaim: allocated   +268.0 reserved   +160.0   settled: allocated    +18.0 reserved    +32.0 reserved-but-free   288.0 device-used    +32.0 MiB
+mixed call 16  fast: live   +268.0 used   +268.0   slow: live    +18.0 used    +18.0 MiB   datastore +2   pool in use 0
+mixed alloc call 17  after gc+reclaim: allocated   +246.0 reserved   +160.0   settled: allocated    +40.0 reserved     +0.0 reserved-but-free   234.0 device-used     +0.0 MiB
+mixed call 17  fast: live   +246.0 used   +246.0   slow: live    +40.0 used    +40.0 MiB   datastore +0   pool in use 0
+mixed alloc call 18  after gc+reclaim: allocated   +266.0 reserved   +160.0   settled: allocated    +40.0 reserved    +64.0 reserved-but-free   298.0 device-used    +64.0 MiB
+mixed call 18  fast: live   +266.0 used   +266.0   slow: live    +40.0 used    +40.0 MiB   datastore +0   pool in use 0
+mixed alloc call 19  after gc+reclaim: allocated   +282.0 reserved   +160.0   settled: allocated    +32.0 reserved    +32.0 reserved-but-free   274.0 device-used    +32.0 MiB
+mixed call 19  fast: live   +282.0 used   +282.0   slow: live    +32.0 used    +32.0 MiB   datastore +0   pool in use 0
+mixed alloc call 20  after gc+reclaim: allocated   +282.0 reserved   +160.0   settled: allocated    +32.0 reserved    +64.0 reserved-but-free   306.0 device-used    +64.0 MiB
+mixed call 20  fast: live   +282.0 used   +282.0   slow: live    +32.0 used    +32.0 MiB   datastore +0   pool in use 0
+mixed alloc call 21  after gc+reclaim: allocated   +274.0 reserved   +160.0   settled: allocated    +24.0 reserved     +0.0 reserved-but-free   250.0 device-used     +0.0 MiB
+mixed call 21  fast: live   +274.0 used   +274.0   slow: live    +24.0 used    +24.0 MiB   datastore +0   pool in use 0
+mixed alloc call 22  after gc+reclaim: allocated   +274.0 reserved   +160.0   settled: allocated    +32.0 reserved    +64.0 reserved-but-free   306.0 device-used    +64.0 MiB
+mixed call 22  fast: live   +274.0 used   +274.0   slow: live    +32.0 used    +32.0 MiB   datastore +0   pool in use 0
+mixed alloc call 23  after gc+reclaim: allocated   +280.0 reserved   +160.0   settled: allocated    +30.0 reserved    +32.0 reserved-but-free   276.0 device-used    +32.0 MiB
+mixed call 23  fast: live   +280.0 used   +280.0   slow: live    +30.0 used    +30.0 MiB   datastore +0   pool in use 0
+mixed alloc call 24  after gc+reclaim: allocated   +280.0 reserved   +160.0   settled: allocated    +34.0 reserved    +64.0 reserved-but-free   304.0 device-used    +64.0 MiB
+mixed call 24  fast: live   +280.0 used   +280.0   slow: live    +34.0 used    +34.0 MiB   datastore +0   pool in use 0
+mixed alloc call 25  after gc+reclaim: allocated   +278.0 reserved   +160.0   settled: allocated    +28.0 reserved    +32.0 reserved-but-free   278.0 device-used    +32.0 MiB
+mixed call 25  fast: live   +278.0 used   +278.0   slow: live    +28.0 used    +28.0 MiB   datastore +0   pool in use 0
+mixed alloc call 26  after gc+reclaim: allocated   +276.0 reserved   +160.0   settled: allocated    +26.0 reserved     +0.0 reserved-but-free   248.0 device-used     +0.0 MiB
+mixed call 26  fast: live   +276.0 used   +276.0   slow: live    +26.0 used    +26.0 MiB   datastore +0   pool in use 0
+mixed alloc call 27  after gc+reclaim: allocated   +276.0 reserved   +160.0   settled: allocated    +30.0 reserved     +0.0 reserved-but-free   244.0 device-used     +0.0 MiB
+mixed call 27  fast: live   +276.0 used   +276.0   slow: live    +30.0 used    +30.0 MiB   datastore +0   pool in use 0
+mixed alloc call 28  after gc+reclaim: allocated   +278.0 reserved   +160.0   settled: allocated    +28.0 reserved     +0.0 reserved-but-free   246.0 device-used     +0.0 MiB
+mixed call 28  fast: live   +278.0 used   +278.0   slow: live    +28.0 used    +28.0 MiB   datastore +0   pool in use 0
+mixed alloc call 29  after gc+reclaim: allocated   +254.0 reserved   +160.0   settled: allocated    +12.0 reserved    +64.0 reserved-but-free   326.0 device-used    +64.0 MiB
+mixed call 29  fast: live   +254.0 used   +254.0   slow: live    +12.0 used    +12.0 MiB   datastore +0   pool in use 0
+mixed alloc call 30  after gc+reclaim: allocated   +252.0 reserved   +160.0   settled: allocated    +14.0 reserved     +0.0 reserved-but-free   260.0 device-used     +0.0 MiB
+mixed call 30  fast: live   +252.0 used   +252.0   slow: live    +14.0 used    +14.0 MiB   datastore +0   pool in use 0
+mixed alloc call 31  after gc+reclaim: allocated   +262.0 reserved   +128.0   settled: allocated    +16.0 reserved    -32.0 reserved-but-free   226.0 device-used    -32.0 MiB
+mixed call 31  fast: live   +262.0 used   +262.0   slow: live    +16.0 used    +16.0 MiB   datastore +0   pool in use 0
+mixed alloc call 32  after gc+reclaim: allocated   +254.0 reserved   +160.0   settled: allocated    +24.0 reserved    +32.0 reserved-but-free   282.0 device-used    +32.0 MiB
+mixed call 32  fast: live   +254.0 used   +254.0   slow: live    +24.0 used    +24.0 MiB   datastore +0   pool in use 0
+mixed alloc call 33  after gc+reclaim: allocated   +250.0 reserved   +160.0   settled: allocated    +24.0 reserved    +32.0 reserved-but-free   282.0 device-used    +32.0 MiB
+mixed call 33  fast: live   +250.0 used   +250.0   slow: live    +24.0 used    +24.0 MiB   datastore +0   pool in use 0
+mixed alloc call 34  after gc+reclaim: allocated   +274.0 reserved   +160.0   settled: allocated    +44.0 reserved   +128.0 reserved-but-free   358.0 device-used   +128.0 MiB
+mixed call 34  fast: live   +274.0 used   +274.0   slow: live    +44.0 used    +44.0 MiB   datastore +0   pool in use 0
+mixed alloc call 35  after gc+reclaim: allocated   +268.0 reserved   +160.0   settled: allocated    +34.0 reserved   +160.0 reserved-but-free   400.0 device-used   +160.0 MiB
+mixed call 35  fast: live   +268.0 used   +268.0   slow: live    +34.0 used    +34.0 MiB   datastore +0   pool in use 0
+mixed alloc call 36  after gc+reclaim: allocated   +272.0 reserved   +160.0   settled: allocated    +30.0 reserved   +160.0 reserved-but-free   404.0 device-used   +160.0 MiB
+mixed call 36  fast: live   +272.0 used   +272.0   slow: live    +30.0 used    +30.0 MiB   datastore +0   pool in use 0
+mixed alloc call 37  after gc+reclaim: allocated   +272.0 reserved   +160.0   settled: allocated    +30.0 reserved   +160.0 reserved-but-free   404.0 device-used   +160.0 MiB
+mixed call 37  fast: live   +272.0 used   +272.0   slow: live    +30.0 used    +30.0 MiB   datastore +0   pool in use 0
+mixed alloc call 38  after gc+reclaim: allocated   +266.0 reserved   +160.0   settled: allocated    +20.0 reserved   +160.0 reserved-but-free   414.0 device-used   +160.0 MiB
+mixed call 38  fast: live   +266.0 used   +266.0   slow: live    +20.0 used    +20.0 MiB   datastore +0   pool in use 0
+mixed alloc call 39  after gc+reclaim: allocated   +270.0 reserved   +160.0   settled: allocated    +20.0 reserved   +160.0 reserved-but-free   414.0 device-used   +160.0 MiB
+mixed call 39  fast: live   +270.0 used   +270.0   slow: live    +20.0 used    +20.0 MiB   datastore +0   pool in use 0
+mixed alloc call 40  after gc+reclaim: allocated   +264.0 reserved   +160.0   settled: allocated    +34.0 reserved    +96.0 reserved-but-free   336.0 device-used    +96.0 MiB
+mixed call 40  fast: live   +264.0 used   +264.0   slow: live    +34.0 used    +34.0 MiB   datastore +0   pool in use 0
+mixed alloc call 41  after gc+reclaim: allocated   +278.0 reserved   +160.0   settled: allocated    +28.0 reserved    +64.0 reserved-but-free   310.0 device-used    +64.0 MiB
+mixed call 41  fast: live   +278.0 used   +278.0   slow: live    +28.0 used    +28.0 MiB   datastore +0   pool in use 0
+mixed alloc call 42  after gc+reclaim: allocated   +264.0 reserved   +160.0   settled: allocated    +30.0 reserved    +64.0 reserved-but-free   308.0 device-used    +64.0 MiB
+mixed call 42  fast: live   +264.0 used   +264.0   slow: live    +30.0 used    +30.0 MiB   datastore +1   pool in use 0
+mixed alloc call 43  after gc+reclaim: allocated   +268.0 reserved   +160.0   settled: allocated    +18.0 reserved    -32.0 reserved-but-free   224.0 device-used    -32.0 MiB
+mixed call 43  fast: live   +268.0 used   +268.0   slow: live    +18.0 used    +18.0 MiB   datastore +2   pool in use 0
+mixed alloc call 44  after gc+reclaim: allocated   +260.0 reserved   +160.0   settled: allocated    +34.0 reserved    +96.0 reserved-but-free   336.0 device-used    +96.0 MiB
+mixed call 44  fast: live   +260.0 used   +260.0   slow: live    +34.0 used    +34.0 MiB   datastore +2   pool in use 0
+mixed alloc call 45  after gc+reclaim: allocated   +276.0 reserved   +160.0   settled: allocated    +34.0 reserved    +96.0 reserved-but-free   336.0 device-used    +96.0 MiB
+mixed call 45  fast: live   +276.0 used   +276.0   slow: live    +34.0 used    +34.0 MiB   datastore +2   pool in use 0
+mixed alloc call 46  after gc+reclaim: allocated   +280.0 reserved   +160.0   settled: allocated    +38.0 reserved   +128.0 reserved-but-free   364.0 device-used   +128.0 MiB
+mixed call 46  fast: live   +280.0 used   +280.0   slow: live    +38.0 used    +38.0 MiB   datastore +2   pool in use 0
+mixed alloc call 47  after gc+reclaim: allocated   +272.0 reserved   +160.0   settled: allocated    +26.0 reserved    -32.0 reserved-but-free   216.0 device-used    -32.0 MiB
+mixed call 47  fast: live   +272.0 used   +272.0   slow: live    +26.0 used    +26.0 MiB   datastore +2   pool in use 0
+mixed alloc call 48  after gc+reclaim: allocated   +274.0 reserved   +160.0   settled: allocated    +40.0 reserved    +64.0 reserved-but-free   298.0 device-used    +64.0 MiB
+mixed call 48  fast: live   +274.0 used   +274.0   slow: live    +40.0 used    +40.0 MiB   datastore +2   pool in use 0
+mixed alloc call 49  after gc+reclaim: allocated   +278.0 reserved   +160.0   settled: allocated    +44.0 reserved    +64.0 reserved-but-free   294.0 device-used    +64.0 MiB
+mixed call 49  fast: live   +278.0 used   +278.0   slow: live    +44.0 used    +44.0 MiB   datastore +2   pool in use 0
+mixed alloc call 50  after gc+reclaim: allocated   +274.0 reserved   +160.0   settled: allocated    +24.0 reserved    -64.0 reserved-but-free   186.0 device-used    -64.0 MiB
+mixed call 50  fast: live   +274.0 used   +274.0   slow: live    +24.0 used    +24.0 MiB   datastore +2   pool in use 0
+mixed alloc call 51  after gc+reclaim: allocated   +276.0 reserved   +160.0   settled: allocated    +34.0 reserved    +32.0 reserved-but-free   272.0 device-used    +32.0 MiB
+mixed call 51  fast: live   +276.0 used   +276.0   slow: live    +34.0 used    +34.0 MiB   datastore +3   pool in use 0
+mixed alloc call 52  after gc+reclaim: allocated   +276.0 reserved   +160.0   settled: allocated    +22.0 reserved    -32.0 reserved-but-free   220.0 device-used    -32.0 MiB
+mixed call 52  fast: live   +276.0 used   +276.0   slow: live    +22.0 used    +22.0 MiB   datastore +4   pool in use 0
+mixed alloc call 53  after gc+reclaim: allocated   +278.0 reserved   +160.0   settled: allocated    +28.0 reserved    -32.0 reserved-but-free   214.0 device-used    -32.0 MiB
+mixed call 53  fast: live   +278.0 used   +278.0   slow: live    +28.0 used    +28.0 MiB   datastore +2   pool in use 0
+mixed alloc call 54  after gc+reclaim: allocated   +274.0 reserved   +160.0   settled: allocated    +36.0 reserved    +64.0 reserved-but-free   302.0 device-used    +64.0 MiB
+mixed call 54  fast: live   +274.0 used   +274.0   slow: live    +36.0 used    +36.0 MiB   datastore +2   pool in use 0
+mixed alloc call 55  after gc+reclaim: allocated   +278.0 reserved   +160.0   settled: allocated    +28.0 reserved    +32.0 reserved-but-free   278.0 device-used    +32.0 MiB
+mixed call 55  fast: live   +278.0 used   +278.0   slow: live    +28.0 used    +28.0 MiB   datastore +0   pool in use 0
+mixed alloc call 56  after gc+reclaim: allocated   +274.0 reserved   +160.0   settled: allocated    +32.0 reserved    +64.0 reserved-but-free   306.0 device-used    +64.0 MiB
+mixed call 56  fast: live   +274.0 used   +274.0   slow: live    +32.0 used    +32.0 MiB   datastore +1   pool in use 0
+mixed alloc call 57  after gc+reclaim: allocated   +282.0 reserved   +160.0   settled: allocated    +36.0 reserved    +96.0 reserved-but-free   334.0 device-used    +96.0 MiB
+mixed call 57  fast: live   +282.0 used   +282.0   slow: live    +36.0 used    +36.0 MiB   datastore +2   pool in use 0
+mixed alloc call 58  after gc+reclaim: allocated   +274.0 reserved   +160.0   settled: allocated    +36.0 reserved    +32.0 reserved-but-free   270.0 device-used    +32.0 MiB
+mixed call 58  fast: live   +274.0 used   +274.0   slow: live    +36.0 used    +36.0 MiB   datastore +1   pool in use 0
+mixed alloc call 59  after gc+reclaim: allocated   +268.0 reserved   +160.0   settled: allocated    +18.0 reserved     +0.0 reserved-but-free   256.0 device-used     +0.0 MiB
+mixed call 59  fast: live   +268.0 used   +268.0   slow: live    +18.0 used    +18.0 MiB   datastore +3   pool in use 0
+mixed alloc call 60  after gc+reclaim: allocated   +266.0 reserved   +160.0   settled: allocated    +28.0 reserved    +32.0 reserved-but-free   278.0 device-used    +32.0 MiB
+mixed call 60  fast: live   +266.0 used   +266.0   slow: live    +28.0 used    +28.0 MiB   datastore +4   pool in use 0
+Effective GPU memory usage: 1.09% (884.812 MiB/79.251 GiB)
+Memory pool usage: 42.004 MiB (320.000 MiB reserved)
+
+mixed after 30 s more: live +28.0 used +28.0 MiB datastore +4
+heap snapshot: /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/job_snapshots/i5diag-2x2-wip20261129/heap/heap-mixed-2011516.heapsnapshot
+
+== done
+##### series=mixed DAGGER_CUDA_TASK_POOL=0
+Mon Nov 30 09:15:55 UTC 2026
+
+== 1. pool buffers in use after each step before I5
+
+== 2. device memory over 20 calls, n=4096 tile 512
+Effective GPU memory usage: 0.91% (738.812 MiB/79.251 GiB)
+Memory pool usage: 32.500 MiB (256.000 MiB reserved)
+
+mixed: before live=32.5 MiB used=32.5 MiB datastore=343
+mixed alloc call  1  after gc+reclaim: allocated   +119.5 reserved    +64.0   settled: allocated    -12.5 reserved   -160.0 reserved-but-free    76.0 device-used   -160.0 MiB
+mixed call  1  fast: live   +119.5 used   +119.5   slow: live    -12.5 used    -12.5 MiB   datastore +0   pool in use 0
+mixed alloc call  2  after gc+reclaim: allocated   +115.5 reserved     +0.0   settled: allocated    -12.5 reserved   -160.0 reserved-but-free    76.0 device-used   -160.0 MiB
+mixed call  2  fast: live   +115.5 used   +115.5   slow: live    -12.5 used    -12.5 MiB   datastore +0   pool in use 0
+mixed alloc call  3  after gc+reclaim: allocated   +123.5 reserved    +64.0   settled: allocated     -4.5 reserved    -64.0 reserved-but-free   164.0 device-used    -64.0 MiB
+mixed call  3  fast: live   +123.5 used   +123.5   slow: live     -4.5 used     -4.5 MiB   datastore +0   pool in use 0
+mixed alloc call  4  after gc+reclaim: allocated   +119.5 reserved    +64.0   settled: allocated     -8.5 reserved    -96.0 reserved-but-free   136.0 device-used    -96.0 MiB
+mixed call  4  fast: live   +119.5 used   +119.5   slow: live     -8.5 used     -8.5 MiB   datastore +0   pool in use 0
+mixed alloc call  5  after gc+reclaim: allocated   +123.5 reserved   +128.0   settled: allocated     -2.5 reserved    -32.0 reserved-but-free   194.0 device-used    -32.0 MiB
+mixed call  5  fast: live   +123.5 used   +123.5   slow: live     -2.5 used     -2.5 MiB   datastore +0   pool in use 0
+mixed alloc call  6  after gc+reclaim: allocated   +125.5 reserved   +128.0   settled: allocated     -0.5 reserved     +0.0 reserved-but-free   224.0 device-used     +0.0 MiB
+mixed call  6  fast: live   +125.5 used   +125.5   slow: live     -0.5 used     -0.5 MiB   datastore +0   pool in use 0
+mixed alloc call  7  after gc+reclaim: allocated   +121.5 reserved    +96.0   settled: allocated     -6.5 reserved    -64.0 reserved-but-free   166.0 device-used    -64.0 MiB
+mixed call  7  fast: live   +121.5 used   +121.5   slow: live     -6.5 used     -6.5 MiB   datastore +0   pool in use 0
+mixed alloc call  8  after gc+reclaim: allocated   +143.5 reserved   +128.0   settled: allocated    +25.5 reserved    +32.0 reserved-but-free   230.0 device-used    +32.0 MiB
+mixed call  8  fast: live   +143.5 used   +143.5   slow: live    +25.5 used    +25.5 MiB   datastore +0   pool in use 0
+mixed alloc call  9  after gc+reclaim: allocated   +147.5 reserved   +224.0   settled: allocated    +21.5 reserved    +96.0 reserved-but-free   298.0 device-used    +96.0 MiB
+mixed call  9  fast: live   +147.5 used   +147.5   slow: live    +21.5 used    +21.5 MiB   datastore +0   pool in use 0
+mixed alloc call 10  after gc+reclaim: allocated   +145.5 reserved   +192.0   settled: allocated    +17.5 reserved    +96.0 reserved-but-free   302.0 device-used    +96.0 MiB
+mixed call 10  fast: live   +145.5 used   +145.5   slow: live    +17.5 used    +17.5 MiB   datastore +0   pool in use 0
+mixed alloc call 11  after gc+reclaim: allocated   +151.5 reserved   +192.0   settled: allocated    +33.5 reserved   +160.0 reserved-but-free   350.0 device-used   +172.0 MiB
+mixed call 11  fast: live   +151.5 used   +151.5   slow: live    +33.5 used    +33.5 MiB   datastore +1   pool in use 0
+mixed alloc call 12  after gc+reclaim: allocated   +141.5 reserved   +192.0   settled: allocated    +15.5 reserved    +96.0 reserved-but-free   304.0 device-used   +112.0 MiB
+mixed call 12  fast: live   +141.5 used   +141.5   slow: live    +15.5 used    +15.5 MiB   datastore +2   pool in use 0
+mixed alloc call 13  after gc+reclaim: allocated   +129.5 reserved   +160.0   settled: allocated     +1.5 reserved    +64.0 reserved-but-free   286.0 device-used    +64.0 MiB
+mixed call 13  fast: live   +129.5 used   +129.5   slow: live     +1.5 used     +1.5 MiB   datastore +2   pool in use 0
+mixed alloc call 14  after gc+reclaim: allocated   +131.5 reserved   +192.0   settled: allocated     +3.5 reserved    +64.0 reserved-but-free   284.0 device-used    +64.0 MiB
+mixed call 14  fast: live   +131.5 used   +131.5   slow: live     +3.5 used     +3.5 MiB   datastore +2   pool in use 0
+mixed alloc call 15  after gc+reclaim: allocated   +125.5 reserved   +160.0   settled: allocated     -2.5 reserved    -32.0 reserved-but-free   194.0 device-used    -32.0 MiB
+mixed call 15  fast: live   +125.5 used   +125.5   slow: live     -2.5 used     -2.5 MiB   datastore +2   pool in use 0
+mixed alloc call 16  after gc+reclaim: allocated   +129.5 reserved    +96.0   settled: allocated     +1.5 reserved    -32.0 reserved-but-free   190.0 device-used    -32.0 MiB
+mixed call 16  fast: live   +129.5 used   +129.5   slow: live     +1.5 used     +1.5 MiB   datastore +2   pool in use 0
+mixed alloc call 17  after gc+reclaim: allocated   +135.5 reserved   +160.0   settled: allocated    +11.5 reserved    +96.0 reserved-but-free   308.0 device-used    +96.0 MiB
+mixed call 17  fast: live   +135.5 used   +135.5   slow: live    +11.5 used    +11.5 MiB   datastore +2   pool in use 0
+mixed alloc call 18  after gc+reclaim: allocated   +147.5 reserved   +192.0   settled: allocated    +33.5 reserved   +128.0 reserved-but-free   318.0 device-used   +128.0 MiB
+mixed call 18  fast: live   +147.5 used   +147.5   slow: live    +33.5 used    +33.5 MiB   datastore +2   pool in use 0
+mixed alloc call 19  after gc+reclaim: allocated   +163.5 reserved   +224.0   settled: allocated    +45.5 reserved   +160.0 reserved-but-free   338.0 device-used   +170.0 MiB
+mixed call 19  fast: live   +163.5 used   +163.5   slow: live    +45.5 used    +45.5 MiB   datastore +2   pool in use 0
+mixed alloc call 20  after gc+reclaim: allocated   +159.5 reserved   +224.0   settled: allocated    +31.5 reserved   +160.0 reserved-but-free   352.0 device-used   +160.0 MiB
+mixed call 20  fast: live   +159.5 used   +159.5   slow: live    +31.5 used    +31.5 MiB   datastore +2   pool in use 0
+mixed alloc call 21  after gc+reclaim: allocated   +149.5 reserved   +224.0   settled: allocated    +21.5 reserved    +96.0 reserved-but-free   298.0 device-used    +96.0 MiB
+mixed call 21  fast: live   +149.5 used   +149.5   slow: live    +21.5 used    +21.5 MiB   datastore +2   pool in use 0
+mixed alloc call 22  after gc+reclaim: allocated   +131.5 reserved   +160.0   settled: allocated     +3.5 reserved    +32.0 reserved-but-free   252.0 device-used    +32.0 MiB
+mixed call 22  fast: live   +131.5 used   +131.5   slow: live     +3.5 used     +3.5 MiB   datastore +2   pool in use 0
+mixed alloc call 23  after gc+reclaim: allocated   +147.5 reserved   +192.0   settled: allocated    +19.5 reserved    +64.0 reserved-but-free   268.0 device-used    +64.0 MiB
+mixed call 23  fast: live   +147.5 used   +147.5   slow: live    +19.5 used    +19.5 MiB   datastore +2   pool in use 0
+mixed alloc call 24  after gc+reclaim: allocated   +125.5 reserved   +128.0   settled: allocated     -2.5 reserved     +0.0 reserved-but-free   226.0 device-used     +0.0 MiB
+mixed call 24  fast: live   +125.5 used   +125.5   slow: live     -2.5 used     -2.5 MiB   datastore +3   pool in use 0
+mixed alloc call 25  after gc+reclaim: allocated   +125.5 reserved   +128.0   settled: allocated     -2.5 reserved    +32.0 reserved-but-free   258.0 device-used    +32.0 MiB
+mixed call 25  fast: live   +125.5 used   +125.5   slow: live     -2.5 used     -2.5 MiB   datastore +4   pool in use 0
+mixed alloc call 26  after gc+reclaim: allocated   +129.5 reserved   +128.0   settled: allocated     +5.5 reserved    +64.0 reserved-but-free   282.0 device-used    +64.0 MiB
+mixed call 26  fast: live   +129.5 used   +129.5   slow: live     +5.5 used     +5.5 MiB   datastore +5   pool in use 0
+mixed alloc call 27  after gc+reclaim: allocated   +127.5 reserved   +160.0   settled: allocated     -0.5 reserved    +32.0 reserved-but-free   256.0 device-used    +32.0 MiB
+mixed call 27  fast: live   +127.5 used   +127.5   slow: live     -0.5 used     -0.5 MiB   datastore +4   pool in use 0
+mixed alloc call 28  after gc+reclaim: allocated   +133.5 reserved   +192.0   settled: allocated     +9.5 reserved    +96.0 reserved-but-free   310.0 device-used    +96.0 MiB
+mixed call 28  fast: live   +133.5 used   +133.5   slow: live     +9.5 used     +9.5 MiB   datastore +4   pool in use 0
+mixed alloc call 29  after gc+reclaim: allocated   +129.5 reserved   +192.0   settled: allocated     +1.5 reserved    +64.0 reserved-but-free   286.0 device-used    +64.0 MiB
+mixed call 29  fast: live   +129.5 used   +129.5   slow: live     +1.5 used     +1.5 MiB   datastore +4   pool in use 0
+mixed alloc call 30  after gc+reclaim: allocated   +139.5 reserved   +128.0   settled: allocated    +11.5 reserved    -64.0 reserved-but-free   148.0 device-used    -64.0 MiB
+mixed call 30  fast: live   +139.5 used   +139.5   slow: live    +11.5 used    +11.5 MiB   datastore +2   pool in use 0
+mixed alloc call 31  after gc+reclaim: allocated   +139.5 reserved   +128.0   settled: allocated    +11.5 reserved     +0.0 reserved-but-free   212.0 device-used     +0.0 MiB
+mixed call 31  fast: live   +139.5 used   +139.5   slow: live    +11.5 used    +11.5 MiB   datastore +2   pool in use 0
+mixed alloc call 32  after gc+reclaim: allocated   +141.5 reserved   +128.0   settled: allocated    +13.5 reserved     +0.0 reserved-but-free   210.0 device-used     +0.0 MiB
+mixed call 32  fast: live   +141.5 used   +141.5   slow: live    +13.5 used    +13.5 MiB   datastore +2   pool in use 0
+mixed alloc call 33  after gc+reclaim: allocated   +139.5 reserved   +128.0   settled: allocated    +17.5 reserved    +96.0 reserved-but-free   302.0 device-used   +108.0 MiB
+mixed call 33  fast: live   +139.5 used   +139.5   slow: live    +17.5 used    +17.5 MiB   datastore +2   pool in use 0
+mixed alloc call 34  after gc+reclaim: allocated   +145.5 reserved   +192.0   settled: allocated    +19.5 reserved   +128.0 reserved-but-free   332.0 device-used   +128.0 MiB
+mixed call 34  fast: live   +145.5 used   +145.5   slow: live    +19.5 used    +19.5 MiB   datastore +2   pool in use 0
+mixed alloc call 35  after gc+reclaim: allocated   +143.5 reserved   +160.0   settled: allocated    +15.5 reserved    +64.0 reserved-but-free   272.0 device-used    +64.0 MiB
+mixed call 35  fast: live   +143.5 used   +143.5   slow: live    +15.5 used    +15.5 MiB   datastore +2   pool in use 0
+mixed alloc call 36  after gc+reclaim: allocated   +149.5 reserved   +160.0   settled: allocated    +25.5 reserved    +96.0 reserved-but-free   294.0 device-used    +96.0 MiB
+mixed call 36  fast: live   +149.5 used   +149.5   slow: live    +25.5 used    +25.5 MiB   datastore +2   pool in use 0
+mixed alloc call 37  after gc+reclaim: allocated   +149.5 reserved   +224.0   settled: allocated    +23.5 reserved   +128.0 reserved-but-free   328.0 device-used   +128.0 MiB
+mixed call 37  fast: live   +149.5 used   +149.5   slow: live    +23.5 used    +23.5 MiB   datastore +2   pool in use 0
+mixed alloc call 38  after gc+reclaim: allocated   +143.5 reserved   +224.0   settled: allocated    +15.5 reserved   +128.0 reserved-but-free   336.0 device-used   +128.0 MiB
+mixed call 38  fast: live   +143.5 used   +143.5   slow: live    +15.5 used    +15.5 MiB   datastore +2   pool in use 0
+mixed alloc call 39  after gc+reclaim: allocated   +135.5 reserved   +192.0   settled: allocated     +7.5 reserved    +64.0 reserved-but-free   280.0 device-used    +64.0 MiB
+mixed call 39  fast: live   +135.5 used   +135.5   slow: live     +7.5 used     +7.5 MiB   datastore +2   pool in use 0
+mixed alloc call 40  after gc+reclaim: allocated   +135.5 reserved   +160.0   settled: allocated     +7.5 reserved    +32.0 reserved-but-free   248.0 device-used    +32.0 MiB
+mixed call 40  fast: live   +135.5 used   +135.5   slow: live     +7.5 used     +7.5 MiB   datastore +2   pool in use 0
+mixed alloc call 41  after gc+reclaim: allocated   +133.5 reserved   +160.0   settled: allocated     +5.5 reserved    +32.0 reserved-but-free   250.0 device-used    +32.0 MiB
+mixed call 41  fast: live   +133.5 used   +133.5   slow: live     +5.5 used     +5.5 MiB   datastore +2   pool in use 0
+mixed alloc call 42  after gc+reclaim: allocated   +141.5 reserved   +160.0   settled: allocated    +13.5 reserved    +32.0 reserved-but-free   242.0 device-used    +32.0 MiB
+mixed call 42  fast: live   +141.5 used   +141.5   slow: live    +13.5 used    +13.5 MiB   datastore +2   pool in use 0
+mixed alloc call 43  after gc+reclaim: allocated   +143.5 reserved   +160.0   settled: allocated    +15.5 reserved    +32.0 reserved-but-free   240.0 device-used    +32.0 MiB
+mixed call 43  fast: live   +143.5 used   +143.5   slow: live    +15.5 used    +15.5 MiB   datastore +2   pool in use 0
+mixed alloc call 44  after gc+reclaim: allocated   +133.5 reserved   +160.0   settled: allocated     +5.5 reserved    +64.0 reserved-but-free   282.0 device-used    +64.0 MiB
+mixed call 44  fast: live   +133.5 used   +133.5   slow: live     +5.5 used     +5.5 MiB   datastore +2   pool in use 0
+mixed alloc call 45  after gc+reclaim: allocated   +131.5 reserved   +128.0   settled: allocated     +3.5 reserved    +32.0 reserved-but-free   252.0 device-used    +32.0 MiB
+mixed call 45  fast: live   +131.5 used   +131.5   slow: live     +3.5 used     +3.5 MiB   datastore +2   pool in use 0
+mixed alloc call 46  after gc+reclaim: allocated   +129.5 reserved   +160.0   settled: allocated     +1.5 reserved    +32.0 reserved-but-free   254.0 device-used    +32.0 MiB
+mixed call 46  fast: live   +129.5 used   +129.5   slow: live     +1.5 used     +1.5 MiB   datastore +2   pool in use 0
+mixed alloc call 47  after gc+reclaim: allocated   +129.5 reserved   +160.0   settled: allocated     +1.5 reserved    +32.0 reserved-but-free   254.0 device-used    +32.0 MiB
+mixed call 47  fast: live   +129.5 used   +129.5   slow: live     +1.5 used     +1.5 MiB   datastore +2   pool in use 0
+mixed alloc call 48  after gc+reclaim: allocated   +131.5 reserved   +160.0   settled: allocated     +3.5 reserved    +32.0 reserved-but-free   252.0 device-used    +32.0 MiB
+mixed call 48  fast: live   +131.5 used   +131.5   slow: live     +3.5 used     +3.5 MiB   datastore +2   pool in use 0
+mixed alloc call 49  after gc+reclaim: allocated   +137.5 reserved   +160.0   settled: allocated    +21.5 reserved    +96.0 reserved-but-free   298.0 device-used    +96.0 MiB
+mixed call 49  fast: live   +137.5 used   +137.5   slow: live    +21.5 used    +21.5 MiB   datastore +3   pool in use 0
+mixed alloc call 50  after gc+reclaim: allocated   +145.5 reserved   +192.0   settled: allocated    +21.5 reserved    +96.0 reserved-but-free   298.0 device-used    +96.0 MiB
+mixed call 50  fast: live   +145.5 used   +145.5   slow: live    +21.5 used    +21.5 MiB   datastore +3   pool in use 0
+mixed alloc call 51  after gc+reclaim: allocated   +145.5 reserved   +192.0   settled: allocated    +17.5 reserved    +96.0 reserved-but-free   302.0 device-used    +96.0 MiB
+mixed call 51  fast: live   +145.5 used   +145.5   slow: live    +17.5 used    +17.5 MiB   datastore +4   pool in use 0
+mixed alloc call 52  after gc+reclaim: allocated   +143.5 reserved   +192.0   settled: allocated    +15.5 reserved   +128.0 reserved-but-free   336.0 device-used   +128.0 MiB
+mixed call 52  fast: live   +143.5 used   +143.5   slow: live    +15.5 used    +15.5 MiB   datastore +5   pool in use 0
+mixed alloc call 53  after gc+reclaim: allocated   +141.5 reserved   +128.0   settled: allocated    +13.5 reserved    +32.0 reserved-but-free   242.0 device-used    +32.0 MiB
+mixed call 53  fast: live   +141.5 used   +141.5   slow: live    +13.5 used    +13.5 MiB   datastore +6   pool in use 0
+mixed alloc call 54  after gc+reclaim: allocated   +137.5 reserved   +128.0   settled: allocated     +9.5 reserved    +64.0 reserved-but-free   278.0 device-used    +64.0 MiB
+mixed call 54  fast: live   +137.5 used   +137.5   slow: live     +9.5 used     +9.5 MiB   datastore +4   pool in use 0
+mixed alloc call 55  after gc+reclaim: allocated   +141.5 reserved   +192.0   settled: allocated    +15.5 reserved   +128.0 reserved-but-free   336.0 device-used   +128.0 MiB
+mixed call 55  fast: live   +141.5 used   +141.5   slow: live    +15.5 used    +15.5 MiB   datastore +4   pool in use 0
+mixed alloc call 56  after gc+reclaim: allocated   +143.5 reserved   +160.0   settled: allocated    +15.5 reserved    +64.0 reserved-but-free   272.0 device-used    +64.0 MiB
+mixed call 56  fast: live   +143.5 used   +143.5   slow: live    +15.5 used    +15.5 MiB   datastore +4   pool in use 0
+mixed alloc call 57  after gc+reclaim: allocated   +135.5 reserved   +128.0   settled: allocated     +7.5 reserved    +32.0 reserved-but-free   248.0 device-used    +32.0 MiB
+mixed call 57  fast: live   +135.5 used   +135.5   slow: live     +7.5 used     +7.5 MiB   datastore +5   pool in use 0
+mixed alloc call 58  after gc+reclaim: allocated   +133.5 reserved   +128.0   settled: allocated     +5.5 reserved    +32.0 reserved-but-free   250.0 device-used    +32.0 MiB
+mixed call 58  fast: live   +133.5 used   +133.5   slow: live     +5.5 used     +5.5 MiB   datastore +6   pool in use 0
+mixed alloc call 59  after gc+reclaim: allocated   +141.5 reserved   +128.0   settled: allocated    +19.5 reserved    +96.0 reserved-but-free   300.0 device-used    +96.0 MiB
+mixed call 59  fast: live   +141.5 used   +141.5   slow: live    +19.5 used    +19.5 MiB   datastore +6   pool in use 0
+mixed alloc call 60  after gc+reclaim: allocated   +141.5 reserved   +224.0   settled: allocated    +15.5 reserved   +128.0 reserved-but-free   336.0 device-used   +128.0 MiB
+mixed call 60  fast: live   +141.5 used   +141.5   slow: live    +15.5 used    +15.5 MiB   datastore +7   pool in use 0
+Effective GPU memory usage: 1.07% (866.812 MiB/79.251 GiB)
+Memory pool usage: 48.000 MiB (384.000 MiB reserved)
+
+mixed after 30 s more: live +15.5 used +15.5 MiB datastore +7
+
+== done
+Mon Nov 30 09:24:45 UTC 2026
