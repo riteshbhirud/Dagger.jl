@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mixed-precision Cholesky and GEMM in Dagger: results, Dec 2 2026</title>
+<style>
+body{margin:0 auto;max-width:1100px;padding:24px 16px 48px;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#111;background:#fff}
+h1{font-size:26px;line-height:1.2;margin:0 0 6px}
+h2{font-size:20px;margin:36px 0 10px}
+p,li{max-width:75ch}
+.sub{color:#444;margin:0}
+table{border-collapse:collapse;font-size:14px;margin:8px 0}
+th,td{border-bottom:1px solid #ccc;padding:5px 8px;text-align:right;white-space:nowrap}
+th{font-weight:600;vertical-align:bottom;white-space:normal}
+td.l,th.l{text-align:left}
+#t th{cursor:pointer}
+#t th[aria-sort]::after{content:" \2195";color:#888}
+.scroll{overflow-x:auto}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.filters span{margin-right:4px;color:#444}
+.filters button{font:14px system-ui,sans-serif;min-height:36px;padding:0 12px;border:1px solid #888;background:#fff;color:#111;border-radius:4px;cursor:pointer}
+.filters button[aria-pressed=true]{background:#111;color:#fff}
+img{max-width:100%;height:auto;display:block;margin:12px 0 4px}
+.cap{font-size:14px;color:#444;max-width:90ch}
+footer{margin-top:40px;border-top:1px solid #ccc;padding-top:12px;font-size:13px;color:#444}
+code{font-size:.92em}
+</style></head><body>
+<h1>Mixed-precision Cholesky and GEMM in Dagger: results, Dec 2 2026</h1>
+<p class="sub">Cholesky (n = 16384 and 32768) and GEMM (n = 32768), tiles 2048 and 4096, accuracy targets 1e-4, 1e-6 and 1e-8, lattice FP64/BF16/FP16; commit 2e98b199 on <code>rb/mp-cholesky-v1</code>; NVIDIA A100-SXM4-80GB and H100 80GB HBM3, one and two GPUs per run.</p>
+
+<h2>Setup</h2>
+<p>Same-driver Float64 is <code>cholesky_mp!</code> or <code>gemm_mp!</code> with <code>lattice=(Float64,)</code>, so it runs the same code as mixed with no tile demoted. Speed is same-driver Float64 wall time divided by mixed wall time. The floor is the time of the same kernels with the same precision map in a plain CUDA.jl loop with no Dagger; floor speedup is the Float64 floor divided by the mixed floor, and floor fraction is floor time divided by wall time. Bytes is mixed GPU-to-GPU traffic divided by same-driver Float64 traffic; a single GPU moves none. Each configuration ran in two separate processes (two Slurm jobs), each reporting the median of 3 timed runs after one warm-up, and each table cell gives the range over the two. Two-GPU GEMM ran with <code>DATADEPS_LOCALITY_BIAS = 0.75</code> for both mixed and Float64 (see the bias sweep) and has no floor of its own. Residual/target is ‖A − LLᵀ‖<sub>F</sub>/‖A‖<sub>F</sub> for Cholesky and ‖C − AB‖<sub>F</sub>/(‖A‖<sub>F</sub>‖B‖<sub>F</sub>) for GEMM, divided by the target.</p>
+
+<h2>Results table</h2>
+<div class="filters" role="group" aria-label="Filter by operation"><span>Operation:</span>
+<button data-k="op" data-v="" aria-pressed="true">all</button><button data-k="op" data-v="Cholesky" aria-pressed="false">Cholesky</button><button data-k="op" data-v="GEMM" aria-pressed="false">GEMM</button></div>
+<div class="filters" role="group" aria-label="Filter by GPU"><span>GPU:</span>
+<button data-k="gpu" data-v="" aria-pressed="true">all</button><button data-k="gpu" data-v="A100" aria-pressed="false">A100</button><button data-k="gpu" data-v="H100" aria-pressed="false">H100</button></div>
+<div class="scroll"><table id="t"><thead><tr>
+<th class="l" data-c="0">op</th><th class="l" data-c="1">GPU</th><th data-c="2">GPUs</th><th data-c="3">n</th><th data-c="4">tile</th><th data-c="5">target</th><th data-c="6">speed</th><th data-c="7">bytes</th><th data-c="8">residual / target</th><th data-c="9">floor speedup</th><th data-c="10">floor fraction, mixed / F64</th>
+</tr></thead><tbody></tbody></table></div>
+<p class="cap">48 rows, 0 missing. Click a column heading to sort; ranges sort by their lower end.</p>
+
+<img src="figures/speed_vs_tile.svg" alt="Speed and floor speedup against tile size for Cholesky and GEMM on the A100 and H100, n = 32768, one GPU">
+<p class="cap">Speed (solid, with the range over the two processes) and floor speedup (dashed) against tile size, n = 32768, one GPU. The gray horizontal line is 1.0. Cholesky at n = 16384 and two-GPU GEMM are in the table only. Data: the one-GPU CSVs in <code>data/</code>.</p>
+
+<h2>Two-GPU bias sweep</h2>
+<table><thead><tr><th>bias</th><th>wall (s)</th><th>C moved between GPUs (MiB)</th><th>C copies</th><th>all GPU-to-GPU bytes (MiB)</th></tr></thead><tbody>
+<tr><td>0.5</td><td>5.050</td><td>110,720</td><td>3460</td><td>127,104</td></tr>
+<tr><td>0.6</td><td>1.852</td><td>8,256</td><td>258</td><td>20,480</td></tr>
+<tr><td>0.75</td><td>1.802</td><td>8,384</td><td>262</td><td>20,608</td></tr>
+<tr><td>0.9</td><td>1.961</td><td>8,320</td><td>260</td><td>20,576</td></tr>
+<tr><td>1.0</td><td>1.980</td><td>8,384</td><td>262</td><td>20,608</td></tr>
+</tbody></table>
+<img src="figures/bias_sweep.svg" alt="Wall time and bytes of C moved against locality bias">
+<p>At the default bias of 0.5 on two GPUs, a Float64 GEMM update whose A and B tiles are on both GPUs gives C's GPU and the rotation's pick the same score, 0.5 × 1.0 − 0.5 × 0.5 = 0.5 × 0.5 − 0 = 0.25 (<code>score = bias * locality - (1 - bias) * staleness</code>, <code>src/datadeps/scheduling.jl:679</code>), and the comparison <code>score &gt; best_score</code> keeps the rotation's pick, so C is copied to the other GPU on about every second update. Raising the bias to 0.6 reduces the C traffic from 110,720 to 8,256 MiB and the wall time from 5.05 to 1.85 s, and from 0.6 to 1.0 the C traffic stays within 8,256–8,384 MiB and the wall time within 1.80–1.98 s. I had predicted a second, smaller drop between 0.6 and 0.75 from a tie at 0.6; it did not appear, and I have not checked why. The report is in <code>benchmark/scheduler-tiebreak-note.md</code>.</p>
+
+<h2>Device memory per call</h2>
+<table><thead><tr><th class="l">series (one A100, n = 4096, tile 512, 60 calls)</th><th class="l">CUDA task pool</th><th>slope, all calls (MiB/call)</th><th>slope, calls 31–60 (MiB/call)</th><th>largest rise over call 2 (MiB)</th></tr></thead><tbody>
+<tr><td class=l>Dagger F64 _chol!</td><td class=l>on</td><td>0.72</td><td>0.55</td><td>45</td></tr>
+<tr><td class=l>Dagger F64 _chol!</td><td class=l>off</td><td>0.72</td><td>0.97</td><td>49</td></tr>
+<tr><td class=l>cholesky_mp!</td><td class=l>on</td><td>0.23</td><td>0.14</td><td>30</td></tr>
+<tr><td class=l>cholesky_mp!</td><td class=l>off</td><td>0.15</td><td>-0.09</td><td>58</td></tr>
+</tbody></table>
+<img src="figures/memory_per_call.svg" alt="Allocated device memory against call number for four series">
+<p>The growth is in allocated bytes (CUDA's <code>USED_MEM_CURRENT</code>); memory the CUDA pool reserved but left free stayed between 76 and 414 MiB and is not counted. The mixed-precision buffer pool held zero buffers in use after every call, and I have not found what holds the memory. The reproducer is <code>benchmark/mp_gpu_i5_diag.jl</code>, with the command in <code>benchmark/i5-note.md</code>.</p>
+
+<h2>Open items</h2>
+<ol>
+<li>On the H100 at tile 2048, mixed Cholesky reaches 0.30–0.38 of its kernel floor against 0.54–0.61 for same-driver Float64 (n = 32768), so it loses time outside the kernels; I have not measured where.</li>
+<li>Two scheduler changes for the Dagger maintainers: the locality tie at bias 0.5, and the device memory that Dagger's Float64 Cholesky keeps per call.</li>
+<li>On one A100 node (umd-cscdr-gpu002), CUDA does not load in this environment ("precompiled without an NVIDIA driver present"), and rebuilding the CUDA JLL caches did not change that; the runs above avoided the node.</li>
+</ol>
+
+<footer>
+<p>Raw data, in <code>data/</code> next to this page: Cholesky jobs 2415819 and 2447351 (A100), 2415820 and 2415825 (H100); one-GPU GEMM jobs 2415822 and 2447354 (A100), 2415823 and 2415828 (H100); two-GPU GEMM jobs 2447352 and 2447353 (A100), 2388197 processes 1 and 2 (H100, including the bias sweep and per-row copy traces); device memory job 2447342 (log and the extracted <code>i5_memory_per_call.csv</code>). Code under test: commit 2e98b199 (the jobs ran <code>b6342cd5</code> plus the Step 5 patch, identical in <code>src/</code>). Page and figures built by <code>build.py</code> from those files.</p>
+</footer>
+
+<script>
+{
+const D=[["Cholesky", "A100", 1, 16384, 2048, "1e-4", "0.84\u20131.03", "0", "1.2e-02", "1.33", "0.49\u20130.59 / 0.76", 0.8444661012484855], ["Cholesky", "A100", 1, 16384, 2048, "1e-6", "0.92", "0", "6.4e-02", "1.15", "0.63\u20130.64 / 0.78\u20130.80", 0.9202162240254269], ["Cholesky", "A100", 1, 16384, 2048, "1e-8", "0.87\u20131.42", "0", "4.1e-03", "1.06", "0.63\u20130.67 / 0.50\u20130.77", 0.8662941517715436], ["Cholesky", "A100", 1, 16384, 4096, "1e-4", "1.09\u20131.11", "0", "6.9e-04", "1.14", "0.77\u20130.81 / 0.80\u20130.84", 1.093600576989858], ["Cholesky", "A100", 1, 16384, 4096, "1e-6", "1.01\u20131.04", "0", "5.8e-02", "1.14", "0.69\u20130.77 / 0.75\u20130.88", 1.0058621893263404], ["Cholesky", "A100", 1, 16384, 4096, "1e-8", "0.96\u20130.99", "0", "9.7e-08", "1.00", "0.80 / 0.81\u20130.84", 0.9637660998641637], ["Cholesky", "A100", 1, 32768, 2048, "1e-4", "0.92\u20130.98", "0", "2.3e-03", "1.40", "0.55\u20130.58 / 0.83\u20130.84", 0.9209078509653736], ["Cholesky", "A100", 1, 32768, 2048, "1e-6", "0.85\u20130.90", "0", "1.7e-02", "1.22", "0.56\u20130.63 / 0.81\u20130.85", 0.8508023694867025], ["Cholesky", "A100", 1, 32768, 2048, "1e-8", "0.84\u20130.96", "0", "4.9e-03", "1.12", "0.61\u20130.73 / 0.82\u20130.85", 0.835813004225485], ["Cholesky", "A100", 1, 32768, 4096, "1e-4", "1.50\u20131.54", "0", "9.9e-03", "1.64", "0.82\u20130.83 / 0.88\u20130.91", 1.496358567546614], ["Cholesky", "A100", 1, 32768, 4096, "1e-6", "1.23\u20131.24", "0", "9.2e-02", "1.29", "0.85\u20130.86 / 0.89\u20130.91", 1.2302612841805467], ["Cholesky", "A100", 1, 32768, 4096, "1e-8", "1.07\u20131.08", "0", "3.0e-03", "1.13", "0.84\u20130.85 / 0.89", 1.0666726281689112], ["Cholesky", "H100", 1, 16384, 2048, "1e-4", "0.77\u20130.88", "0", "1.1e-02", "1.14", "0.34 / 0.44\u20130.50", 0.7650753678454509], ["Cholesky", "H100", 1, 16384, 2048, "1e-6", "0.87\u20131.02", "0", "6.4e-02", "1.05\u20131.06", "0.35\u20130.36 / 0.36\u20130.43", 0.8718464699527633], ["Cholesky", "H100", 1, 16384, 2048, "1e-8", "0.83\u20131.01", "0", "4.1e-03", "1.01", "0.43\u20130.49 / 0.49\u20130.52", 0.8318939125390739], ["Cholesky", "H100", 1, 16384, 4096, "1e-4", "1.07\u20131.35", "0", "6.9e-04", "1.07\u20131.08", "0.60\u20130.65 / 0.52\u20130.61", 1.069655369201991], ["Cholesky", "H100", 1, 16384, 4096, "1e-6", "1.08\u20131.17", "0", "5.8e-02", "1.07\u20131.08", "0.66 / 0.62\u20130.65", 1.0808488701778503], ["Cholesky", "H100", 1, 16384, 4096, "1e-8", "0.97\u20131.08", "0", "9.7e-08", "0.98\u20130.99", "0.68\u20130.72 / 0.66\u20130.69", 0.9651070192260811], ["Cholesky", "H100", 1, 32768, 2048, "1e-4", "0.64\u20130.74", "0", "2.3e-03", "1.24\u20131.25", "0.30\u20130.32 / 0.54\u20130.59", 0.638809669783307], ["Cholesky", "H100", 1, 32768, 2048, "1e-6", "0.66\u20130.69", "0", "1.7e-02", "1.14", "0.35\u20130.36 / 0.59\u20130.61", 0.6632242358879566], ["Cholesky", "H100", 1, 32768, 2048, "1e-8", "0.69\u20130.75", "0", "4.9e-03", "1.08", "0.35\u20130.38 / 0.54\u20130.55", 0.6857787194155618], ["Cholesky", "H100", 1, 32768, 4096, "1e-4", "1.14\u20131.33", "0", "8.7e-03", "1.51\u20131.52", "0.62\u20130.69 / 0.79\u20130.82", 1.1417540417212209], ["Cholesky", "H100", 1, 32768, 4096, "1e-6", "1.15\u20131.20", "0", "9.2e-02", "1.26\u20131.27", "0.72 / 0.76\u20130.79", 1.1493995217911095], ["Cholesky", "H100", 1, 32768, 4096, "1e-8", "1.01\u20131.07", "0", "3.0e-03", "1.13\u20131.14", "0.72\u20130.73 / 0.77\u20130.80", 1.0104282553149873], ["GEMM", "A100", 1, 32768, 2048, "1e-4", "1.15\u20131.20", "0", "6.4e-05", "1.49", "0.59\u20130.60 / 0.75\u20130.77", 1.149364556786785], ["GEMM", "A100", 1, 32768, 2048, "1e-6", "0.99\u20131.07", "0", "5.1e-05", "1.24", "0.62\u20130.67 / 0.77", 0.9884076392974199], ["GEMM", "A100", 1, 32768, 2048, "1e-8", "1.00\u20131.04", "0", "6.8e-05", "1.18", "0.65\u20130.68 / 0.77", 1.0027281276991253], ["GEMM", "A100", 1, 32768, 4096, "1e-4", "1.28\u20131.33", "0", "1.8e-05", "1.36\u20131.37", "0.88\u20130.89 / 0.90\u20130.96", 1.275652530155436], ["GEMM", "A100", 1, 32768, 4096, "1e-6", "1.14\u20131.20", "0", "4.4e-04", "1.19", "0.90\u20130.91 / 0.90\u20130.93", 1.1421805435494834], ["GEMM", "A100", 1, 32768, 4096, "1e-8", "1.08\u20131.11", "0", "3.5e-05", "1.15", "0.89\u20130.91 / 0.94\u20130.95", 1.0826336277563533], ["GEMM", "H100", 1, 32768, 2048, "1e-4", "0.83\u20130.87", "0", "6.4e-05", "1.50\u20131.52", "0.37\u20130.39 / 0.63\u20130.72", 0.8275069511612149], ["GEMM", "H100", 1, 32768, 2048, "1e-6", "0.87\u20130.91", "0", "5.1e-05", "1.27\u20131.28", "0.44\u20130.48 / 0.64\u20130.68", 0.8681335610390086], ["GEMM", "H100", 1, 32768, 2048, "1e-8", "0.84\u20131.04", "0", "6.8e-05", "1.20\u20131.22", "0.46\u20130.47 / 0.53\u20130.68", 0.8421563457148108], ["GEMM", "H100", 1, 32768, 4096, "1e-4", "1.24\u20131.35", "0", "1.8e-05", "1.44", "0.75\u20130.83 / 0.87\u20130.89", 1.2425178151291818], ["GEMM", "H100", 1, 32768, 4096, "1e-6", "1.15\u20131.20", "0", "4.4e-04", "1.23\u20131.24", "0.82\u20130.85 / 0.84\u20130.91", 1.1526950214969078], ["GEMM", "H100", 1, 32768, 4096, "1e-8", "1.11\u20131.12", "0", "3.5e-05", "1.19", "0.82\u20130.85 / 0.88\u20130.90", 1.10684444144299], ["GEMM", "A100", 2, 32768, 2048, "1e-4", "1.10\u20131.17", "0.80\u20130.88", "6.4e-05", "see 1-GPU rows", "", 1.0967163422974628], ["GEMM", "A100", 2, 32768, 2048, "1e-6", "1.02\u20131.03", "0.76\u20130.89", "5.1e-05", "see 1-GPU rows", "", 1.0151805708410313], ["GEMM", "A100", 2, 32768, 2048, "1e-8", "0.96\u20130.97", "0.82\u20131.00", "6.8e-05", "see 1-GPU rows", "", 0.9587246745028658], ["GEMM", "A100", 2, 32768, 4096, "1e-4", "1.25\u20131.26", "0.74\u20130.82", "1.8e-05", "see 1-GPU rows", "", 1.2548758936690458], ["GEMM", "A100", 2, 32768, 4096, "1e-6", "1.10\u20131.17", "0.86\u20130.87", "4.4e-04", "see 1-GPU rows", "", 1.1027768177253017], ["GEMM", "A100", 2, 32768, 4096, "1e-8", "1.09\u20131.11", "0.85\u20130.93", "3.5e-05", "see 1-GPU rows", "", 1.0944259813248858], ["GEMM", "H100", 2, 32768, 2048, "1e-4", "0.86\u20130.97", "0.74\u20130.75", "6.4e-05", "see 1-GPU rows", "", 0.8632516254273069], ["GEMM", "H100", 2, 32768, 2048, "1e-6", "0.94\u20130.99", "0.78\u20130.94", "5.1e-05", "see 1-GPU rows", "", 0.9350990356303295], ["GEMM", "H100", 2, 32768, 2048, "1e-8", "0.96\u20131.00", "0.84\u20130.90", "6.8e-05", "see 1-GPU rows", "", 0.9604403218538112], ["GEMM", "H100", 2, 32768, 4096, "1e-4", "1.05\u20131.15", "0.73\u20130.76", "1.8e-05", "see 1-GPU rows", "", 1.0540328606501514], ["GEMM", "H100", 2, 32768, 4096, "1e-6", "0.98\u20131.04", "0.85\u20130.88", "4.4e-04", "see 1-GPU rows", "", 0.978861551814464], ["GEMM", "H100", 2, 32768, 4096, "1e-8", "0.98\u20131.08", "0.89\u20130.93", "3.5e-05", "see 1-GPU rows", "", 0.9798313032649727]];
+const tb=document.querySelector('#t tbody');
+const f={op:'',gpu:''};
+let sc=null,dir=1;
+const sortKey=(r,c)=>c===6?(r[11]??-1):(c===2||c===3||c===4)?r[c]:(c===7||c===9||c===10)?(parseFloat(r[c])||-1):String(r[c]);
+const show=()=>{
+  let v=D.filter(r=>(!f.op||r[0]===f.op)&&(!f.gpu||r[1]===f.gpu));
+  if(sc!==null)v=[...v].sort((a,b)=>{const x=sortKey(a,sc),y=sortKey(b,sc);return (x<y?-1:x>y?1:0)*dir;});
+  tb.innerHTML=v.map(r=>'<tr>'+r.slice(0,11).map((c,i)=>'<td'+(i<2?' class=l':'')+'>'+String(c).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]))+'</td>').join('')+'</tr>').join('');
+};
+document.querySelectorAll('#t th').forEach(th=>{th.setAttribute('aria-sort','none');th.addEventListener('click',()=>{const c=+th.dataset.c;dir=(sc===c)?-dir:1;sc=c;show();});});
+document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('click',()=>{
+  f[b.dataset.k]=b.dataset.v;
+  document.querySelectorAll('.filters button[data-k="'+b.dataset.k+'"]').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  show();}));
+show();
+}
+</script>
+</body></html>
