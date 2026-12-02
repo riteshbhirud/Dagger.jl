@@ -34,13 +34,17 @@ function kernel_tile!(T, i, j, x, bs)
     copyto!(T, h)
     return nothing
 end
+# The task reads the points `X` as a global on the host: passed as a task
+# argument, Dagger would move it to the task's GPU, where indexing it entry
+# by entry is disallowed. Only the tile and integers are arguments.
+fill_tile!(T, i, j, bs) = kernel_tile!(T, i, j, X, bs)
 function kernel_darray(n, bs)
     Dagger.with_options(; scope) do
         D = zeros(Blocks(bs, bs), Float64, n, n)
         m = n ÷ bs
         Dagger.spawn_datadeps() do
             for j in 1:m, i in 1:m
-                Dagger.@spawn kernel_tile!(InOut(D.chunks[i, j]), i, j, X, bs)
+                Dagger.@spawn fill_tile!(InOut(D.chunks[i, j]), i, j, bs)
             end
         end
         D

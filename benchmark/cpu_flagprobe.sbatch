@@ -20,7 +20,7 @@
 set -euo pipefail
 
 SRC="${DAGGER_MP_REPO:-${SLURM_SUBMIT_DIR:-$PWD}}"
-ENV_DIR="${DAGGER_MP_ENV:-$(dirname "$SRC")/envs/gpu}"
+ENV_DIR="${DAGGER_MP_ENV:?set DAGGER_MP_ENV to an environment without CUDA (see gpu_validate.sbatch)}"
 JULIA="${DAGGER_MP_JULIA:-julia}"
 THREADS="${SLURM_CPUS_PER_TASK:-4}"
 OUT="$SRC/benchmark/results/tests-2026-11/flagprobe-$(hostname -s)-$(date +%Y%m%d-%H%M%S)"

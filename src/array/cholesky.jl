@@ -697,8 +697,8 @@ _mp_alloc_shadows_local(reqs) =
 # that used them has returned: Datadeps has then finished every task and
 # written every replica back, so nothing reads or writes them any more. (On a
 # GPU, kernels still queued on the device's stream are ordered before the next
-# user of the buffer, which enqueues on the same stream.) Not done when the
-# region throws: the buffers stay out of the pool.
+# user of the buffer, which enqueues on the same stream.) Called through
+# `_mp_with_shadows`, which also covers a region that throws.
 function _mp_release_shadows!(chunks)
     byworker = Dict{Int,Vector{Chunk}}()
     for c in chunks
@@ -708,6 +708,23 @@ function _mp_release_shadows!(chunks)
         w == myid() ? _mp_release_shadows_local(cs) : remotecall_wait(_mp_release_shadows_local, w, cs)
     end
     return nothing
+end
+# Run `f` (a `spawn_datadeps` region using `chunks` as shadows), then return
+# the shadows to the pool, also when the region threw (a non-SPD input's
+# `PosDefException`): a synchronous region (the default) has waited for every
+# task before it rethrows, so nothing can still write them, and leaving them
+# out would leak them for the life of the process. A region the caller made
+# asynchronous (`DATADEPS_SYNC`) may still have tasks in flight when it
+# throws; there they stay out of the pool, as before.
+function _mp_with_shadows(f, chunks)
+    ok = false
+    try
+        r = f()
+        ok = true
+        return r
+    finally
+        (ok || something(DATADEPS_SYNC[], true)) && _mp_release_shadows!(chunks)
+    end
 end
 function _mp_release_shadows_local(cs)
     for c in cs
@@ -870,6 +887,7 @@ function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice, shadow_
             src(m, k) = (p = planned(m, k); _mp_note_read(:L, m, k, p);
                          demoted(m, k) ? (shadow[(m, k)], p) : (Ac[m, k], T))
 
+            _mp_with_shadows(collect(values(shadow))) do
             Dagger.spawn_datadeps() do
                 for k in range(1, mt)
                     Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
@@ -902,7 +920,7 @@ function _cholesky_mp!(A::DArray{Float64,2}, accuracy::Float64, lattice, shadow_
                     end
                 end
             end
-            _mp_release_shadows!(collect(values(shadow)))
+            end   # _mp_with_shadows
         end
     catch err
         err isa DTaskFailedException || rethrow()
@@ -993,7 +1011,13 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
             # The recheck applies the criterion to the factor: L scales like
             # sqrt(A), so ||L_mk||_F is compared against ||L||_F rather than
             # ||A||_F. ||L||_F is exact and cheap: ||L||_F^2 = tr(L L') = tr(A).
-            L_norm = sqrt(sum(fetch(Dagger.@spawn _mp_trace(Ac[k, k]))::Float64 for k in 1:nt))
+            # A non-positive trace means a non-positive diagonal entry, so A is not
+            # positive definite: it is left to `potrf` to report (with the
+            # failing column), as without a recheck. No tile is demoted then,
+            # so the column is the one a Float64 factorization fails at.
+            trA = sum(fetch(Dagger.@spawn _mp_trace(Ac[k, k]))::Float64 for k in 1:nt)
+            trA <= 0 && fill!(pmap, T)
+            L_norm = sqrt(max(trA, 0.0))
             NT = nt
 
             # Candidate types per demoted tile, lowest precision first, from
@@ -1039,6 +1063,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
             types(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ? cands[(m, k)][i] : nothing, 3)
             dyn(m, k) = haskey(cands, (m, k))
 
+            _mp_with_shadows(reduce(vcat, values(shadows); init=Chunk[])) do
             Dagger.spawn_datadeps() do
                 for k in range(1, mt)
                     Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
@@ -1082,8 +1107,8 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                     end
                 end
             end
+            end   # _mp_with_shadows
 
-            _mp_release_shadows!(reduce(vcat, values(shadows); init=Chunk[]))
             runtime_map = copy(pmap)
             for ((m, k), sel) in sels
                 i = _mp_sel(fetch(sel))

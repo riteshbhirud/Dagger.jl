@@ -9,7 +9,9 @@
 #   DAGGER_MP_ACCS      default 1e-4,1e-6,1e-8
 #   DAGGER_MP_VARIANTS  subset of f64,f32,mp,mp_product,mp_recheck,static
 #                       (default all but mp_product; mp_product is
-#                       cholesky_mp!(; criterion=:product)),
+#                       cholesky_mp!(; criterion=:product)), or mp_f64,
+#                       "f64-same-driver": cholesky_mp! with
+#                       lattice=(Float64,), nothing demoted,
 #                       or f64_emulated alone (see below)
 #   DAGGER_MP_LATTICE   from f64,f32,tf32,bf16,f16 (default all five)
 #   DAGGER_MP_PASS      label written into every row (default the lattice)
@@ -85,6 +87,9 @@ function run_variant_on(v, D, acc)
             parent(L), nothing
         elseif v == "mp"
             C, p, _ = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE); C.factors, p
+        elseif v == "mp_f64"
+            # f64-same-driver: cholesky_mp!'s own path with nothing demoted
+            C, p, _ = Dagger.cholesky_mp!(D; accuracy=acc, lattice=(Float64,)); C.factors, p
         elseif v == "mp_product"
             C, _, s = Dagger.cholesky_mp!(D; accuracy=acc, lattice=LATTICE, criterion=:product); C.factors, s.runtime_map
         elseif v == "mp_recheck"

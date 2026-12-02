@@ -108,6 +108,32 @@ DAGGER_MP_DEVICE=cuda DAGGER_CUDA_TASK_POOL=1 DAGGER_MP_NS=16384 DAGGER_MP_TILES
   julia -t 16 --project=../envs/mp_cuda benchmark/mp_cholesky.jl results-h100.csv
 ```
 
+## Sapphire Rapids hosts (Unity's A100 nodes): run the tests with `-C x86-64-v4`
+
+**Symptom.** On hosts whose CPU has AVX512-FP16 and AVX512-BF16 (the Xeon 8480 in gpu018–gpu020, the Xeon 6730P CPU nodes), the test matrix aborts in `cholesky_mp.jl`:
+
+```
+LLVM ERROR: Do not know how to soft promote this operator's operand!
+```
+
+**Cause.** Julia 1.12.6 uses LLVM 18, whose x86 backend fails to lower some BFloat16/Float16 host code when those CPU features are enabled. It is a Julia/LLVM issue, not a Dagger one: the failing code is host broadcasts over BFloat16 arrays, and the same tests pass on AMD EPYC and Ice Lake CPUs. The benchmarks are unaffected: the sweeps, memory runs and nsys runs all completed natively on these nodes. Only the tests compile the code that aborts.
+
+**Fix: start Julia with `-C x86-64-v4`** (AVX-512 without FP16/BF16). The test semantics are unchanged; only host codegen differs. Results (job 1563679 on a Xeon 6730P, CPU only, `cholesky_mp.jl` alone; job 1563678 on gpu019's Xeon 8480, full matrix):
+
+| `-C` target | Xeon 6730P | Xeon 8480 (A100 node) |
+|---|---|---|
+| (native) | abort: soft promote | abort: soft promote (jobs 1421272, 1421274) |
+| `sapphirerapids,-avx512fp16` | pass (and full matrix: 1291 pass, 1 broken) | **abort**: `Cannot select: v16bf16 = insert_subvector` |
+| `x86-64-v4` | pass | **pass** (1291 pass, 1 broken; that run's CUDA tests were skipped by the issue below, rerun in job 1641253) |
+| `sapphirerapids,-avx512bf16` | abort: `Cannot select: f16 = fp_to_fp16` (BFloat16s.jl `bfloat16.jl:265`) | not tried |
+| `sapphirerapids,-avx512fp16,-avx512bf16` | pass | not tried |
+
+`benchmark/gpu_validate.sbatch` applies `x86-64-v4` to the test matrix on such hosts automatically (`DAGGER_MP_JULIA_CPU_TARGET` overrides it). The first run at a new target recompiles every package for it (5–10 minutes).
+
+**Related: keep CPU-only runs out of the GPU environment.** A process on a node without an NVIDIA driver that precompiles CUDA.jl in the shared depot can leave images that later GPU processes load, and CUDA is then not functional there ("CUDA.jl's JLLs were precompiled without an NVIDIA driver present"; job 1563678). Use a separate environment without CUDA for CPU-only jobs (`envs/mp_cpu_<sha>`). Never load a GPU environment on a node without a driver; the GPU job scripts stop when a step runs without a functional GPU.
+
+**Do not pin the CUDA runtime version.** I tried it on Nov 13: `[CUDA_Runtime_jll] version = "13.4"` in `LocalPreferences.toml`, with `CUDA_Runtime_jll` under `[extras]` in `Project.toml`. `CUDA_Compiler_jll` reads that same preference and then selects its own 13.4 artifact. That artifact is lazy and was not in the depot, so CUDA failed to load with `libcusolver.so: libnvJitLink.so.13: cannot open shared object file` (jobs 1805697 and 1806737, Nov 16). Without the pin, the runtime resolves to 13.4 and the compiler to 13.5, and both are installed. The pin was removed on Nov 25 (the old file is kept as `LocalPreferences.toml.disabled-2026-11-25`).
+
 ## MI300A (ROCm)
 
 ```bash

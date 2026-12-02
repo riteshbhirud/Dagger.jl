@@ -38,7 +38,7 @@ end
             @test rc / 10 <= rg <= 10 * rc
         end
     end
-    @testset "I1: nothing demoted is bit-identical to cholesky! on device" begin
+    @testset "I1: nothing demoted is bit-identical to _chol! on device" begin
         n, bs = 2048, 256
         A = gpu_mp_kernel_spd(n)
         mk() = Dagger.with_options(; scope=gscope) do
@@ -46,12 +46,16 @@ end
             copyto!(D, distribute(A, Blocks(bs, bs)))
             D
         end
-        C0 = Dagger.with_options(() -> cholesky!(mk()); scope=gscope)
+        # The reference is the lower factorization, as in the host I1 test:
+        # `cholesky!` factors the upper triangle and leaves the strict lower
+        # one holding A, so its `tril` is not a factor
+        L_ref, info_ref = Dagger.with_options(() -> LinearAlgebra._chol!(mk(), LowerTriangular); scope=gscope)
+        @test info_ref == 0
         C1, p1 = Dagger.with_options(; scope=gscope) do
             Dagger.cholesky_mp!(mk(); accuracy=1e-300)
         end
         @test all(==(Float64), p1)
-        @test tril(collect(C1.factors)) == tril(collect(C0.factors))
+        @test tril(collect(C1.factors)) == tril(collect(parent(L_ref)))
     end
     @testset "I3: device update wrapper keeps declared outputs current" begin
         pairs = Any[(Float16, Float16), (Float32, Float16)]
@@ -75,7 +79,23 @@ end
             copyto!(D, distribute(A, Blocks(bs, bs)))
             D
         end
-        settle() = (GC.gc(true); CUDA.synchronize(); CUDA.reclaim(); CUDA.used_memory())
+        # Live device bytes once the call's dropped arrays are really freed.
+        # Dropping a DArray only queues its release in MemPool (AGENTS.md
+        # lesson 77): read right after one GC, each call still shows its own
+        # input and factor (~240 MiB here), which is not growth. So collect
+        # until live bytes stop falling (at most 10 rounds of 0.5 s).
+        live() = (isdefined(CUDA, :CUDACore) ? CUDA.CUDACore.memory_stats() : CUDA.memory_stats()).live
+        function settle()
+            prev = typemax(Int)
+            for _ in 1:10
+                GC.gc(true); CUDA.synchronize(); sleep(0.5)
+                cur = live()
+                cur >= prev && return cur
+                prev = cur
+            end
+            return prev
+        end
+        inuse_before = Dagger.mp_pool_stats().ninuse   # other test files share this process
         used = Int[]
         for call in 1:20
             Dagger.with_options(; scope=gscope) do
@@ -83,11 +103,14 @@ end
             end
             push!(used, settle())
         end
-        # From call 2 on (call 1 also leaves Dagger's own state), used memory
-        # must not grow by more than one tile; the pool keeps nothing between
-        # calls
+        # From call 2 on (call 1 also leaves Dagger's own state), live memory
+        # must not grow by more than one tile.
+        # KNOWN FAILURE (Dec 2): Dagger's own Float64 `_chol!` grows ~0.7 MiB
+        # per call under the same measurement, faster than this path; see
+        # benchmark/i5-note.md for the reproducer. The bound stays.
         @test maximum(used[3:end]) - used[2] <= bs * bs * sizeof(Float64)
-        @test Dagger.mp_pool_stats().ninuse == 0
+        # The calls leave no buffer in use, and the pool keeps nothing between calls
+        @test Dagger.mp_pool_stats().ninuse == inuse_before
         @test all(iszero, values(Dagger.mp_pool_stats().idle))
     end
     @testset "16-bit device kernels" begin

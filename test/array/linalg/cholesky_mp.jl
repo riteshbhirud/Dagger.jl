@@ -514,4 +514,39 @@ end
         @test err isa PosDefException
         @test err.info == 200
     end
+
+    # A negative trace reaches `potrf` like any other non-SPD input, on every
+    # path, with the column the Float64 factorization fails at
+    @testset "negative trace is a PosDefException ($kw)" for kw in
+            ((;), (; criterion=:product), (; recheck_on_factor=true))
+        B = copy(A)
+        B[200, 200] = -1e6
+        err = try
+            Dagger.cholesky_mp!(distribute(B, Blocks(bs, bs)); accuracy=1e-6, kw...)
+            nothing
+        catch e
+            e
+        end
+        @test err isa PosDefException && err.info == 200
+    end
+
+    # A failed factorization still returns its shadows to the pool: before
+    # the fix, each non-SPD call left its shadows in use for the life of the
+    # process
+    @testset "non-SPD input leaves the pool balanced ($kw)" for kw in
+            ((;), (; criterion=:product), (; recheck_on_factor=true), (; shadow_cache=true))
+        # Indefinite through a symmetric off-diagonal pair, so the trace stays
+        # positive and tiles are demoted before `potrf` fails
+        B = copy(A)
+        B[200, 201] = B[201, 200] = 1e6
+        before = Dagger._mp_pool_ninuse_everywhere()
+        err = try
+            Dagger.cholesky_mp!(distribute(B, Blocks(bs, bs)); accuracy=1e-4, kw...)
+            nothing
+        catch e
+            e
+        end
+        @test err isa PosDefException
+        @test Dagger._mp_pool_ninuse_everywhere() == before
+    end
 end

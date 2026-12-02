@@ -1,0 +1,9 @@
+[ Info: no tile crossed memory spaces in this run; bytes check skipped
+[ Info: No functional GPU: CUDA tests skipped
+┌ Warning: Forcibly interrupting busy workers
+│   exception = rmprocs: pids [2, 3] not terminated after 5.0 seconds.
+└ @ Distributed ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Distributed/src/cluster.jl:1269
+┌ Warning: rmprocs: process 1 not removed
+└ @ Distributed ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Distributed/src/cluster.jl:1065
+Test Summary:                          | Pass  Total     Time
+mixed-precision test matrix, 2 workers | 1309   1309  7m57.5s

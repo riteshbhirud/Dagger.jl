@@ -29,3 +29,11 @@
 - Peak memory within one call is unchanged by this; the Step 3 GPU job measures it against the preallocated version.
 
 **Needed from Datadeps.** A way to declare an argument that is allocated by its first writer, and a callback when its last reader in the region has finished. That would let a shadow's buffer go back to the pool after its column's updates. In right-looking Cholesky, column k's shadows are read only in step k.
+
+## Datadeps locality tie on two GPUs (found Dec 2)
+
+`RoundRobinScheduler`'s locality score ties exactly at the default `DATADEPS_LOCALITY_BIAS = 0.5` for a GEMM update whose A and B are on both GPUs, and the strict comparison sends the task to the rotation's GPU, moving C. Same-driver Float64 GEMM, 2×H100, n=32768, tile 2048: 5.05 s and 127 GB moved at 0.5; 1.80 s and 20.6 GB at 0.75 (bias sweep 0.5–1.0, `gemm-driver-note.md`). Needs a scheduler change, not made here.
+
+## Device memory growth across repeated Datadeps Cholesky calls (found Dec 2)
+
+Dagger's Float64 `_chol!` keeps ~0.7 MiB more allocated device memory per call (n=4096, one A100), with or without the CUDA task pool. `i5-note.md`.

@@ -1,0 +1,64 @@
+[ Info: no tile crossed memory spaces in this run; bytes check skipped
+[ Info: No functional GPU: CUDA tests skipped
+ERROR: LoadError: Some tests did not pass: 1294 passed, 1 failed, 0 errored, 0 broken.
+in expression starting at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/run_test_matrix.jl:24
+non-SPD input leaves the pool balanced ((criterion = :product,)): Test Failed at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:532
+  Expression: err isa PosDefException
+   Evaluated: DomainError(-999437.9000000003, "sqrt was called with a negative real argument but will only return a complex result if called with a complex argument. Try sqrt(Complex(x)).") isa PosDefException
+
+Stacktrace:
+ [1] top-level scope
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:118
+ [2] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+ [3] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:521 [inlined]
+ [4] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1866 [inlined]
+ [5] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:532 [inlined]
+ [6] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:680 [inlined]
+Test Summary:                                                          | Pass  Fail  Total     Time
+mixed-precision test matrix, 2 workers                                 | 1294     1   1295  7m17.7s
+  core.jl                                                              |  853          853  1m21.3s
+  cholesky.jl                                                          |   82           82  3m36.5s
+  cholesky_mp.jl                                                       |  339     1    340  2m11.3s
+    tile_frobenius_norms                                               |   32           32     0.5s
+    norm of DArrays not built by tasks                                 |    5            5     0.2s
+    precision_map                                                      |   21           21     1.3s
+    cholesky_mp!                                                       |  281     1    282  2m08.1s
+      no demotion is bit-identical to _chol!                           |    4            4     6.6s
+      accuracy 0.0001                                                  |    4            4     9.5s
+      accuracy 1.0e-6                                                  |    4            4     0.2s
+      accuracy 1.0e-8                                                  |    4            4     2.4s
+      static layout baseline, accuracy 0.0001                          |    2            2    13.9s
+      static layout baseline, accuracy 1.0e-6                          |    2            2     0.5s
+      static layout baseline, accuracy 1.0e-8                          |    2            2     0.3s
+      TF32 lattice entry, accuracy 0.0001                              |    4            4    10.9s
+      TF32 lattice entry, accuracy 1.0e-6                              |    4            4     0.3s
+      TF32 lattice entry, accuracy 1.0e-8                              |    4            4     4.7s
+      syrk updates only the lower triangle                             |    4            4     0.5s
+      recheck_on_factor, accuracy 0.0001                               |   32           32     4.7s
+      recheck_on_factor, accuracy 1.0e-6                               |   32           32     0.2s
+      recheck_on_factor, accuracy 1.0e-8                               |   32           32     0.2s
+      demoted tiles move at their planned precision                    |    1            1     6.0s
+      demoted tiles are read only at their planned precision           |   18           18     6.6s
+      update wrapper keeps every declared output current               |   17           17     0.7s
+      precision versions: reuse with identical results, hierarchical   |    4            4     8.9s
+      precision versions: reuse with identical results, flat           |    4            4     0.8s
+      cast_before_transfer=false is rejected                           |    1            1     0.0s
+      I4: a write makes the other precisions stale                     |   11           11     0.3s
+      I3/I4 under Datadeps, hierarchical                               |   25           25     3.3s
+      I3/I4 under Datadeps, flat                                       |   25           25     0.0s
+      buffer pool                                                      |    9            9     0.2s
+      I5 (host): no pool buffer outlives its call                      |   12           12     1.7s
+      pool leak check                                                  |    3            3     0.3s
+      GPU lattice: Float64, BFloat16, Float16                          |    6            6     0.3s
+      criterion=:product removes the Float32-product error             |    4            4    40.7s
+      non-SPD input surfaces as PosDefException                        |    2            2     0.1s
+      non-SPD input leaves the pool balanced (NamedTuple())            |    2            2     0.1s
+      non-SPD input leaves the pool balanced ((criterion = :product,)) |    1     1      2     1.7s
+      non-SPD input leaves the pool balanced ((shadow_cache = true,))  |    2            2     0.1s
+  gemm_mp.jl                                                           |   20           20     8.6s
+RNG of the outermost testset: Xoshiro(0x5dc261a4a18e4663, 0xee41d5b0ce3114ab, 0xda921314f646320e, 0x12dea7204d4d0d55, 0xf178d401f89bdbfd)

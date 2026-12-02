@@ -13,10 +13,16 @@
 #   DAGGER_MP_VARIANTS  subset of f64,f32,mp,mp_cache (default all), or
 #                       f64_emulated alone (own process; see jobA_cholesky.jl)
 #
-# Variants: f64 / f32 are Dagger's `mul!` on Float64 / Float32 tiles; mp is
-# `gemm_mp!` with defaults (every demoted operand is read from its shadow at
-# its planned precision); mp_cache adds the precision-copy cache. There
-# is no recheck variant: GEMM has no factor to re-check.
+# Variants: f64 / f32 are Dagger's `mul!` on Float64 / Float32 tiles (stock
+# GEMM, a different driver from `gemm_mp!`); mp is `gemm_mp!` with defaults
+# (every demoted operand is read from its shadow at its planned precision);
+# mp_cache adds the precision-copy cache; mp_f64 ("f64-same-driver") is
+# `gemm_mp!` with lattice=(Float64,), so nothing is demoted and the code path
+# is mp's. There is no recheck variant: GEMM has no factor to re-check.
+#
+# With several GPUs, DAGGER_MP_TRACE=1 also writes <out>_trace.csv: per row,
+# tasks by function and GPU→GPU copies by logical operand (A, B, C, shadow,
+# other), with how many distinct (tile, destination GPU) pairs they cover.
 #
 # A = Gaussian kernel (length 0.1), B = Gaussian kernel (length 0.05), so tile
 # norms decay away from the diagonal. Residual: ||C - AB||_F / (||A||_F ||B||_F)
@@ -40,7 +46,17 @@ const LATSPEC = get(ENV, "DAGGER_MP_LATTICE", "f64,f32,tf32,bf16,f16")
 const LATTICE = Tuple(LATNAMES[strip(s)] for s in split(LATSPEC, ','))
 const PASS = get(ENV, "DAGGER_MP_PASS", join(split(LATSPEC, ','), "+"))
 const EMULATED = VARIANTS == ["f64_emulated"]
-const UNIFORM = ("f64", "f32", "f64_emulated")
+const UNIFORM = ("f64", "f64_bias", "f32", "f64_emulated")
+# Variants ending in "_bias" run with Datadeps' locality bias at this value
+# (others at its default, 0.5), set here around the call, not in the scheduler
+const BIAS = parse(Float64, get(ENV, "DAGGER_MP_LOCALITY_BIAS", "0.75"))
+isbias(v) = endswith(v, "_bias")
+basev(v) = replace(v, r"_bias$" => "")
+function with_bias(f, v)
+    old = Dagger.DATADEPS_LOCALITY_BIAS[]
+    isbias(v) && (Dagger.DATADEPS_LOCALITY_BIAS[] = BIAS)
+    try f() finally Dagger.DATADEPS_LOCALITY_BIAS[] = old end
+end
 
 in_scope(f) = Dagger.with_options(f; scope=SCOPE)
 sync_all() = foreach(d -> CUDA.device!(() -> CUDA.synchronize(), d), collect(CUDA.devices())[1:NGPU])
@@ -66,17 +82,21 @@ newC(::Type{T}, n, bs) where T = in_scope(() -> (C = zeros(Blocks(bs, bs), T, n,
 
 # `mul!`'s C for uniform variants, `gemm_mp!`'s (C, pmapA, pmapB) otherwise
 function run_on(v, A, B, C, acc)
-    res = in_scope() do
+    w = basev(v)
+    res = with_bias(v) do; in_scope() do
         if v in UNIFORM
             mul!(C, A, B)
-        elseif v == "mp"
+        elseif w == "mp"
             Dagger.gemm_mp!(C, A, B; accuracy=acc, lattice=LATTICE, shadow_cache=false)
-        elseif v == "mp_cache"
+        elseif w == "mp_cache"
             Dagger.gemm_mp!(C, A, B; accuracy=acc, lattice=LATTICE, shadow_cache=true)
+        elseif w == "mp_f64"
+            # f64-same-driver: `gemm_mp!`'s own code path with nothing demoted
+            Dagger.gemm_mp!(C, A, B; accuracy=acc, lattice=(Float64,), shadow_cache=false)
         else
             error("unknown variant $v")
         end
-    end
+    end; end
     wait.(C.chunks); sync_all()
     return res
 end
@@ -96,32 +116,118 @@ function copy_bytes(arg)
     n = arg isa Dagger.ChunkView ? prod(length, arg.slices) : prod(size(arg.domain))
     return T, n * sizeof(T)
 end
-# (tasks, conversions, GPU->GPU bytes by element type) from one logged run
+const TRACE = get(ENV, "DAGGER_MP_TRACE", "0") == "1" && NGPU > 1
+const TRACE_OUT = replace(OUT, r"\.csv$" => "") * "_trace.csv"
+const TRACE_HEADER = "pass,n,tile,accuracy,variant,tasks,tasks_by_function,kernel_tasks_by_gpu," *
+                     "copies,copies_A,copies_B,copies_C,copies_shadow,copies_other," *
+                     "MiB_A,MiB_B,MiB_C,MiB_shadow,MiB_other,distinct_tile_dest_A,distinct_tile_dest_B," *
+                     "distinct_tile_dest_C,distinct_tile_dest_shadow,max_copies_same_tile_dest,copies_C_back_to_owner,demote_tasks_on,demoted_tiles_src_gpu0,demoted_tiles_src_gpu1,demoted_tiles_unknown_src,demoted_originals_copied_to_gpu0,demoted_originals_copied_to_gpu1,flag"
+# The handle a Chunk, ChunkView or DTask argument refers to (Chunks compare by handle)
+function arg_handle(x)
+    x isa Dagger.DTask && (x = fetch(x; raw=true))
+    x isa Dagger.ChunkView && (x = x.chunk)
+    return x isa Dagger.Chunk ? x.handle : x
+end
+gpu_of(s) = hasproperty(s, :device) ? s.device : -1
+# Logical operand of each tile handle of A, B and C, with C's owner GPU
+function operand_index(A, B, C)
+    idx = Dict{Any,Tuple{Symbol,Int,Int}}()
+    for (name, X) in ((:A, A), (:B, B), (:C, C)), j in axes(X.chunks, 2), i in axes(X.chunks, 1)
+        idx[arg_handle(X.chunks[i, j])] = (name, i, j)
+    end
+    owner = Dict((i, j) => gpu_of(Dagger.memory_space(fetch(C.chunks[i, j]; raw=true)))
+                 for j in axes(C.chunks, 2), i in axes(C.chunks, 1))
+    return idx, owner
+end
+# (tasks, conversions, GPU->GPU bytes by element type, trace row or nothing)
+# from one logged run
 function logged_run(v, D, n, bs, acc)
     A, B = v == "f32" ? (D.A32, D.B32) : (D.A, D.B)
     C = newC(v == "f32" ? Float32 : Float64, n, bs); GC.gc()
+    idx, Cowner = TRACE ? operand_index(A, B, C) : (nothing, nothing)
     c0 = Dagger.MP_CONVERSIONS[]
-    Dagger.enable_logging!(; all_task_deps=false, tasknames=false, timeline=NGPU > 1)
-    run_on(v, A, B, C, acc)
+    Dagger.enable_logging!(; all_task_deps=false, tasknames=false, taskfuncnames=TRACE, timeline=NGPU > 1)
+    ran = run_on(v, A, B, C, acc)
     logs = Dagger.fetch_logs!()
     Dagger.disable_logging!()
     ntasks = 0
     bytes = Dict{Any,Int}()
+    fnames = Dict{Int,String}()           # thunk id => function name
+    procs_of = Dict{Int,Any}()            # thunk id => processor (compute start)
+    ncopy = Dict{Symbol,Int}(); bcopy = Dict{Symbol,Int}()
+    pairs = Dict{Any,Int}()               # (operand, i, j, destination GPU) => copies
+    cback = 0
+    # Demoted tiles (by the plan the run returned) and the GPU holding each
+    # original. A demotion that runs on another GPU has to copy its Float64
+    # original there, so any such copy marks an off-source demotion; the GPU
+    # list of the demotion tasks alone cannot show two that are swapped.
+    demoted = Dict{Any,Int}()             # (operand, i, j) => source GPU
+    if TRACE && !(v in UNIFORM)
+        for (name, X, pm) in ((:A, A, ran[2]), (:B, B, ran[3])), j in axes(pm, 2), i in axes(pm, 1)
+            pm[i, j] === Float64 || (demoted[(name, i, j)] = gpu_of(Dagger.memory_space(fetch(X.chunks[i, j]; raw=true))))
+        end
+    end
+    origcopies = Dict{Int,Int}()          # destination GPU => copies of demoted originals
     for (_, wl) in logs
-        core = wl[:core]
+        core = wl[:core]; ids = wl[:id]   # core events carry no id; it is in the :id log
         for i in eachindex(core)
             e = core[i]
             e.category === :compute && e.kind === :finish && (ntasks += 1)
+            if TRACE
+                if e.category === :add_thunk && e.kind === :start && haskey(wl, :taskfuncnames)
+                    nm = wl[:taskfuncnames][i]
+                    nm isa AbstractString && (fnames[ids[i].thunk_id] = nm)
+                elseif e.category === :compute && e.kind === :start
+                    procs_of[ids[i].thunk_id] = ids[i].processor
+                end
+            end
             if NGPU > 1 && e.category === :datadeps_copy && e.kind === :finish && haskey(wl, :timeline)
                 p = wl[:timeline][i]
                 (p isa NamedTuple && haskey(p, :from_arg)) || continue
                 space_kind(p.from_space) === :gpu && space_kind(p.to_space) === :gpu && p.from_space != p.to_space || continue
                 T, b = try copy_bytes(p.from_arg) catch; (Any, 0) end
                 bytes[T] = get(bytes, T, 0) + b
+                if TRACE
+                    op = get(idx, try arg_handle(p.arg_w.arg) catch; nothing end, nothing)
+                    cls = op !== nothing ? op[1] : (T isa Type && T !== Float64 ? :shadow : :other)
+                    ncopy[cls] = get(ncopy, cls, 0) + 1; bcopy[cls] = get(bcopy, cls, 0) + b
+                    key = op !== nothing ? (op..., gpu_of(p.to_space)) : (cls, objectid(arg_handle(p.arg_w.arg)), 0, gpu_of(p.to_space))
+                    pairs[key] = get(pairs, key, 0) + 1
+                    op !== nothing && haskey(demoted, op) && (g = gpu_of(p.to_space); origcopies[g] = get(origcopies, g, 0) + 1)
+                    op !== nothing && op[1] === :C && gpu_of(p.to_space) == Cowner[(op[2], op[3])] && (cback += 1)
+                end
             end
         end
     end
-    return ntasks, Dagger.MP_CONVERSIONS[] - c0, bytes
+    nconv = Dagger.MP_CONVERSIONS[] - c0
+    trace = nothing
+    if TRACE
+        byname = Dict{String,Int}()
+        kgpu = Dict{Int,Int}(); demote_gpus = String[]
+        for (id, nm) in fnames
+            byname[nm] = get(byname, nm, 0) + 1
+            if nm in ("matmatmul!", "mp_gemm_task!") && haskey(procs_of, id)
+                g = gpu_of(procs_of[id])   # CuArrayDeviceProc has a `device` field
+                kgpu[g] = get(kgpu, g, 0) + 1
+            elseif nm == "_mp_demote_all!" && haskey(procs_of, id)
+                push!(demote_gpus, "gpu$(gpu_of(procs_of[id]))")
+            end
+        end
+        dist(cls) = count(k -> k[1] === cls, keys(pairs))
+        mib(cls) = @sprintf("%.1f", get(bcopy, cls, 0) / 2^20)
+        trace = join(Any[PASS, n, bs, isnan(acc) ? "any" : string(acc), v, ntasks,
+                         join(("$k=$c" for (k, c) in sort(collect(byname); by=x -> -x[2])), " "),
+                         join(("gpu$k=$c" for (k, c) in sort(collect(kgpu))), " "),
+                         sum(values(ncopy); init=0), (get(ncopy, c, 0) for c in (:A, :B, :C, :shadow, :other))...,
+                         (mib(c) for c in (:A, :B, :C, :shadow, :other))...,
+                         (dist(c) for c in (:A, :B, :C, :shadow))...,
+                         maximum(values(pairs); init=0), cback,
+                         join(sort(demote_gpus), " "),
+                         count(==(0), values(demoted)), count(==(1), values(demoted)), count(x -> !(x in (0, 1)), values(demoted)),
+                         get(origcopies, 0, 0), get(origcopies, 1, 0),
+                         sum(values(origcopies); init=0) > 0 ? "OFF_SOURCE" : "ok"], ',')
+    end
+    return ntasks, nconv, bytes, trace, sum(values(origcopies); init=0)
 end
 fmt_bytes(b) = join(("$(T isa Type ? nameof(T) : T)=$(round(v / 2^20; digits=1))" for (T, v) in sort(collect(b); by=x -> -x[2])), " ")
 
@@ -165,7 +271,7 @@ const HEADER = "pass,ngpu,n,tile,accuracy,variant,median_s,min_s,max_s,floor_s,f
 function main()
     emu = EMULATED ? emulation_probe() : ""
     EMULATED && CUDA.math_mode!(CUDA.FAST_MATH; precision=:FixedPoint)
-    meta = ["# date=$(now()) host=$(gethostname()) gpu=$(CUDA.name(CUDA.device())) ngpu=$NGPU driver=$(CUDA.driver_version()) runtime=$(CUDA.runtime_version()) cuBLAS=$(CUBLAS.version())",
+    meta = ["# date=$(now()) host=$(gethostname()) gpu=$(CUDA.name(CUDA.device())) ngpu=$NGPU driver=$(CUDA.driver_version()) runtime=$(CUDA.runtime_version()) cuBLAS=$(CUBLAS.version()) default_bias=$(Dagger.DATADEPS_LOCALITY_BIAS[]) bias=$BIAS",
             "# julia=$(VERSION) threads=$(Threads.nthreads()) CUDA.jl=$(pkgversion(CUDA)) dagger_commit=$(dagger_commit()) DAGGER_CUDA_TASK_POOL=$(get(ENV, "DAGGER_CUDA_TASK_POOL", "0"))",
             "# pass=$PASS lattice=$(join(nameof.(LATTICE), '/')) reps=$REPS (median; warmup excluded); tilesA/tilesB count tiles per lattice entry",
             "# floor = same kernels and precision maps in a plain CUDA.jl loop, no Dagger (benchmark/mp_floor_lib.jl); one GPU only"]
@@ -202,7 +308,13 @@ function main()
                     end
                     med = median(ts)
                     r = residual(Cref, normAB, C); C = nothing; reclaim!()
-                    ntasks, nconv, bytes = logged_run(v, D, n, bs, acc); reclaim!()
+                    ntasks, nconv, bytes, trace, noff = logged_run(v, D, n, bs, acc); reclaim!()
+                    noff > 0 && (status = "OFF_SOURCE demotions: $noff Float64 originals copied")
+                    if trace !== nothing
+                        isfile(TRACE_OUT) || open(io -> println(io, TRACE_HEADER), TRACE_OUT, "w")
+                        open(io -> println(io, trace), TRACE_OUT, "a")
+                        println("trace: ", trace)
+                    end
                     fl = NaN
                     if floors && v in ("f64", "f64_emulated", "mp")
                         nt = n ÷ bs

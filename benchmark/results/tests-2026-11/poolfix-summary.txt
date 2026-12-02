@@ -1,0 +1,10 @@
+== 0w Thu Nov 26 05:06:48 UTC 2026
+exit=1 Thu Nov 26 05:13:34 UTC 2026
+Test Summary:                                                          | Pass  Fail  Broken  Total     Time
+mixed-precision test matrix, 0 workers                                 | 1296     1       1   1298  5m11.8s
+  core.jl                                                              |  853                  853    55.7s
+== 2w Thu Nov 26 05:13:34 UTC 2026
+exit=1 Thu Nov 26 05:21:13 UTC 2026
+Test Summary:                                                          | Pass  Fail  Total     Time
+mixed-precision test matrix, 2 workers                                 | 1294     1   1295  7m17.7s
+  core.jl                                                              |  853          853  1m21.3s

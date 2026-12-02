@@ -23,7 +23,7 @@ SRC="${DAGGER_MP_REPO:-${SLURM_SUBMIT_DIR:-$PWD}}"
 JULIA="${DAGGER_MP_JULIA:-julia}"
 SHORT="${DAGGER_MP_COMMIT:0:8}"
 WT="$(dirname "$SRC")/Dagger.jl-run-$SHORT"
-ENV_DIR="${DAGGER_MP_ENV:-$(dirname "$SRC")/envs/mp_cuda_$SHORT}"
+ENV_DIR="${DAGGER_MP_ENV:-$(dirname "$SRC")/envs/mp_cpu_$SHORT}"   # no CUDA: see gpu_validate.sbatch
 THREADS="${SLURM_CPUS_PER_TASK:-4}"
 mkdir -p "$SRC/logs"
 

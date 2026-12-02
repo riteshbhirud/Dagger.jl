@@ -1,0 +1,23 @@
+host=zhoulin-cpu002 cuda=false n=8192 tile=1024 calls=20 accuracy=1.0e-6 kws=Dict{Symbol, Any}() DAGGER_MP_POOL_KEEP=0
+before: used=0 MiB cached=0 MiB free=450619 MiB
+call  1  9.54 s  used=0 MiB cached=0 MiB free=450214 MiB  pool: 0 in use, 0 free (0 MiB), acq=59 rel=59 shrinks=0  Float161024x1024:0u/0f/15a/15r Float321024x1024:0u/0f/44a/44r
+call  2  1.57 s  used=0 MiB cached=0 MiB free=449241 MiB  pool: 0 in use, 0 free (0 MiB), acq=117 rel=117 shrinks=0  Float161024x1024:0u/0f/30a/30r Float321024x1024:0u/0f/87a/87r
+call  3  1.59 s  used=0 MiB cached=0 MiB free=449293 MiB  pool: 0 in use, 0 free (0 MiB), acq=175 rel=175 shrinks=0  Float161024x1024:0u/0f/45a/45r Float321024x1024:0u/0f/130a/130r
+call  4  1.47 s  used=0 MiB cached=0 MiB free=448859 MiB  pool: 0 in use, 0 free (0 MiB), acq=233 rel=233 shrinks=0  Float161024x1024:0u/0f/60a/60r Float321024x1024:0u/0f/173a/173r
+call  5  1.39 s  used=0 MiB cached=0 MiB free=448147 MiB  pool: 0 in use, 0 free (0 MiB), acq=291 rel=291 shrinks=0  Float161024x1024:0u/0f/75a/75r Float321024x1024:0u/0f/216a/216r
+call  6  1.62 s  used=0 MiB cached=0 MiB free=448378 MiB  pool: 0 in use, 0 free (0 MiB), acq=349 rel=349 shrinks=0  Float161024x1024:0u/0f/90a/90r Float321024x1024:0u/0f/259a/259r
+call  7  1.40 s  used=0 MiB cached=0 MiB free=449021 MiB  pool: 0 in use, 0 free (0 MiB), acq=407 rel=407 shrinks=0  Float161024x1024:0u/0f/105a/105r Float321024x1024:0u/0f/302a/302r
+call  8  1.20 s  used=0 MiB cached=0 MiB free=448901 MiB  pool: 0 in use, 0 free (0 MiB), acq=465 rel=465 shrinks=0  Float161024x1024:0u/0f/120a/120r Float321024x1024:0u/0f/345a/345r
+call  9  1.30 s  used=0 MiB cached=0 MiB free=448503 MiB  pool: 0 in use, 0 free (0 MiB), acq=523 rel=523 shrinks=0  Float161024x1024:0u/0f/135a/135r Float321024x1024:0u/0f/388a/388r
+call 10  1.26 s  used=0 MiB cached=0 MiB free=448624 MiB  pool: 0 in use, 0 free (0 MiB), acq=581 rel=581 shrinks=0  Float161024x1024:0u/0f/150a/150r Float321024x1024:0u/0f/431a/431r
+call 11  1.35 s  used=0 MiB cached=0 MiB free=448500 MiB  pool: 0 in use, 0 free (0 MiB), acq=639 rel=639 shrinks=0  Float161024x1024:0u/0f/165a/165r Float321024x1024:0u/0f/474a/474r
+call 12  1.14 s  used=0 MiB cached=0 MiB free=447847 MiB  pool: 0 in use, 0 free (0 MiB), acq=697 rel=697 shrinks=0  Float161024x1024:0u/0f/180a/180r Float321024x1024:0u/0f/517a/517r
+call 13  1.16 s  used=0 MiB cached=0 MiB free=449339 MiB  pool: 0 in use, 0 free (0 MiB), acq=755 rel=755 shrinks=0  Float161024x1024:0u/0f/195a/195r Float321024x1024:0u/0f/560a/560r
+call 14  1.12 s  used=0 MiB cached=0 MiB free=449370 MiB  pool: 0 in use, 0 free (0 MiB), acq=813 rel=813 shrinks=0  Float161024x1024:0u/0f/210a/210r Float321024x1024:0u/0f/603a/603r
+call 15  1.10 s  used=0 MiB cached=0 MiB free=449529 MiB  pool: 0 in use, 0 free (0 MiB), acq=871 rel=871 shrinks=0  Float161024x1024:0u/0f/225a/225r Float321024x1024:0u/0f/646a/646r
+call 16  1.45 s  used=0 MiB cached=0 MiB free=448818 MiB  pool: 0 in use, 0 free (0 MiB), acq=929 rel=929 shrinks=0  Float161024x1024:0u/0f/240a/240r Float321024x1024:0u/0f/689a/689r
+call 17  1.52 s  used=0 MiB cached=0 MiB free=448752 MiB  pool: 0 in use, 0 free (0 MiB), acq=987 rel=987 shrinks=0  Float161024x1024:0u/0f/255a/255r Float321024x1024:0u/0f/732a/732r
+call 18  1.42 s  used=0 MiB cached=0 MiB free=448893 MiB  pool: 0 in use, 0 free (0 MiB), acq=1045 rel=1045 shrinks=0  Float161024x1024:0u/0f/270a/270r Float321024x1024:0u/0f/775a/775r
+call 19  1.47 s  used=0 MiB cached=0 MiB free=448846 MiB  pool: 0 in use, 0 free (0 MiB), acq=1103 rel=1103 shrinks=0  Float161024x1024:0u/0f/285a/285r Float321024x1024:0u/0f/818a/818r
+call 20  1.28 s  used=0 MiB cached=0 MiB free=448712 MiB  pool: 0 in use, 0 free (0 MiB), acq=1161 rel=1161 shrinks=0  Float161024x1024:0u/0f/300a/300r Float321024x1024:0u/0f/861a/861r  residual/acc=0.109
+growth over 20 calls: used +0 MiB, cached +0 MiB

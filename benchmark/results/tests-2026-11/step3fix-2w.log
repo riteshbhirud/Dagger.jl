@@ -1,0 +1,36 @@
+Precompiling packages...
+   3899.5 ms  ✓ TimespanLogging
+  78356.7 ms  ✓ Dagger
+  83225.6 ms  ✓ Dagger → DistributionsExt
+  88994.6 ms  ✓ Dagger → SparseArraysExt
+  4 dependencies successfully precompiled in 175 seconds. 99 already precompiled.
+Precompiling packages...
+   2841.9 ms  ✓ LLVM → BFloat16sExt
+  1 dependency successfully precompiled in 3 seconds. 14 already precompiled.
+Precompiling packages...
+  30584.8 ms  ✓ CUDACore
+   5460.8 ms  ✓ Atomix → AtomixCUDACoreExt
+   9623.0 ms  ✓ cuFFT
+  12695.7 ms  ✓ CUPTI
+  12747.6 ms  ✓ cuRAND
+  14418.7 ms  ✓ NVML
+  17887.9 ms  ✓ cuSPARSE
+  23094.2 ms  ✓ cuBLAS
+  25187.7 ms  ✓ CUDATools
+  16730.9 ms  ✓ cuSOLVER
+   8852.5 ms  ✓ CUDA
+  11 dependencies successfully precompiled in 90 seconds. 99 already precompiled.
+Precompiling packages...
+   5717.4 ms  ✓ CUDACore → SpecialFunctionsExt
+  1 dependency successfully precompiled in 8 seconds. 92 already precompiled.
+Precompiling packages...
+   5684.4 ms  ✓ Dagger → AbstractFFTsExt
+  1 dependency successfully precompiled in 9 seconds. 104 already precompiled.
+Precompiling packages...
+  15384.3 ms  ✓ Dagger → CUDAExt
+  13116.2 ms  ✓ Dagger → CUDASparseArraysExt
+  2 dependencies successfully precompiled in 32 seconds. 173 already precompiled.
+[ Info: no tile crossed memory spaces in this run; bytes check skipped
+[ Info: No functional GPU: CUDA tests skipped
+Test Summary:                          | Pass  Total      Time
+mixed-precision test matrix, 2 workers | 1289   1289  11m34.0s

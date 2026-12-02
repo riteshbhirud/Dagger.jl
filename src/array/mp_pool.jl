@@ -209,8 +209,9 @@ function _mp_pool_assert_balanced(before::Dict{Int,Int})
     return nothing
 end
 # Run `f()` (one `cholesky_mp!` or `gemm_mp!` call), then empty the pool's free
-# buffers on every process and check the pool is balanced (the check only when
-# `f` returns normally).
+# buffers on every process and check the pool is balanced, also when `f`
+# throws (a non-SPD input): there a leak is reported with the original error
+# named, and otherwise the original error is rethrown.
 #
 # Free buffers are reused within a call. They are not kept across calls: the
 # free set would otherwise grow to the most buffers any call ever had in
@@ -229,9 +230,16 @@ function _mp_pool_balanced(f)
     before = _mp_pool_ninuse_everywhere()
     r = try
         f()
-    finally
+    catch err
         _mp_pool_keep_across_calls() || _mp_pool_drain_everywhere!()
+        try
+            _mp_pool_assert_balanced(before)
+        catch leak
+            error(sprint(showerror, leak) * " (the call threw: " * first(sprint(showerror, err), 200) * ")")
+        end
+        rethrow()
     end
+    _mp_pool_keep_across_calls() || _mp_pool_drain_everywhere!()
     _mp_pool_assert_balanced(before)
     return r
 end

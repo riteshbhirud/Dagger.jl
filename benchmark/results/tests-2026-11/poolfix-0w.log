@@ -1,0 +1,76 @@
+Precompiling packages...
+  11234.0 ms  ✓ DistributedNext
+   2755.0 ms  ✓ TimespanLogging
+  55767.0 ms  ✓ Dagger
+   5232.8 ms  ✓ Dagger → DistributionsExt
+   5550.0 ms  ✓ Dagger → SparseArraysExt
+  5 dependencies successfully precompiled in 80 seconds. 98 already precompiled.
+Precompiling packages...
+   2399.9 ms  ✓ LLVM → BFloat16sExt
+  1 dependency successfully precompiled in 3 seconds. 14 already precompiled.
+Precompiling packages...
+   2752.0 ms  ✓ Distributions → DistributionsTestExt
+  1 dependency successfully precompiled in 4 seconds. 65 already precompiled.
+[ Info: No functional GPU: CUDA tests skipped
+ERROR: LoadError: Some tests did not pass: 1296 passed, 1 failed, 0 errored, 1 broken.
+in expression starting at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/benchmark/run_test_matrix.jl:24
+non-SPD input leaves the pool balanced ((criterion = :product,)): Test Failed at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:532
+  Expression: err isa PosDefException
+   Evaluated: DomainError(-999437.9000000003, "sqrt was called with a negative real argument but will only return a complex result if called with a complex argument. Try sqrt(Complex(x)).") isa PosDefException
+
+Stacktrace:
+ [1] top-level scope
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:118
+ [2] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1777 [inlined]
+ [3] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:521 [inlined]
+ [4] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:1866 [inlined]
+ [5] macro expansion
+   @ /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl/test/array/linalg/cholesky_mp.jl:532 [inlined]
+ [6] macro expansion
+   @ ~/.julia/juliaup/julia-1.12.6+0.x64.linux.gnu/share/julia/stdlib/v1.12/Test/src/Test.jl:680 [inlined]
+Test Summary:                                                          | Pass  Fail  Broken  Total     Time
+mixed-precision test matrix, 0 workers                                 | 1296     1       1   1298  5m11.8s
+  core.jl                                                              |  853                  853    55.7s
+  cholesky.jl                                                          |   82                   82  2m17.3s
+  cholesky_mp.jl                                                       |  341     1       1    343  1m50.1s
+    tile_frobenius_norms                                               |   32                   32     0.5s
+    norm of DArrays not built by tasks                                 |    5                    5     0.2s
+    precision_map                                                      |   21                   21     1.2s
+    cholesky_mp!                                                       |  283     1       1    285  1m46.9s
+      no demotion is bit-identical to _chol!                           |    4                    4     6.1s
+      accuracy 0.0001                                                  |    4                    4     9.2s
+      accuracy 1.0e-6                                                  |    4                    4     0.2s
+      accuracy 1.0e-8                                                  |    4                    4     2.4s
+      static layout baseline, accuracy 0.0001                          |    2                    2     6.2s
+      static layout baseline, accuracy 1.0e-6                          |    2                    2     0.1s
+      static layout baseline, accuracy 1.0e-8                          |    2                    2     0.4s
+      TF32 lattice entry, accuracy 0.0001                              |    4                    4    10.8s
+      TF32 lattice entry, accuracy 1.0e-6                              |    4                    4     0.3s
+      TF32 lattice entry, accuracy 1.0e-8                              |    4                    4     4.6s
+      syrk updates only the lower triangle                             |    4                    4     0.5s
+      recheck_on_factor, accuracy 0.0001                               |   32                   32     4.3s
+      recheck_on_factor, accuracy 1.0e-6                               |   32                   32     0.2s
+      recheck_on_factor, accuracy 1.0e-8                               |   32                   32     0.1s
+      demoted tiles move at their planned precision                    |                  1      1     0.0s
+      demoted tiles are read only at their planned precision           |   18                   18     6.1s
+      update wrapper keeps every declared output current               |   17                   17     0.7s
+      precision versions: reuse with identical results, hierarchical   |    5                    5     5.4s
+      precision versions: reuse with identical results, flat           |    5                    5     0.4s
+      cast_before_transfer=false is rejected                           |    1                    1     0.0s
+      I4: a write makes the other precisions stale                     |   11                   11     0.3s
+      I3/I4 under Datadeps, hierarchical                               |   25                   25     3.2s
+      I3/I4 under Datadeps, flat                                       |   25                   25     0.0s
+      buffer pool                                                      |    9                    9     0.2s
+      I5 (host): no pool buffer outlives its call                      |   13                   13     1.0s
+      pool leak check                                                  |    3                    3     0.3s
+      GPU lattice: Float64, BFloat16, Float16                          |    6                    6     0.6s
+      criterion=:product removes the Float32-product error             |    4                    4    39.9s
+      non-SPD input surfaces as PosDefException                        |    2                    2     0.1s
+      non-SPD input leaves the pool balanced (NamedTuple())            |    2                    2     0.1s
+      non-SPD input leaves the pool balanced ((criterion = :product,)) |    1     1              2     1.6s
+      non-SPD input leaves the pool balanced ((shadow_cache = true,))  |    2                    2     0.1s
+  gemm_mp.jl                                                           |   20                   20     8.2s
+RNG of the outermost testset: Xoshiro(0xae37ddfc21a5830b, 0x15f3d93416b6134b, 0xe01ddf53fa01ab3a, 0x93dea159b19c1cf3, 0x5bbf2fb02314dfb3)

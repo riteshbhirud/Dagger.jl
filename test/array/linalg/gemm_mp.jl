@@ -70,6 +70,22 @@ end
         @test_throws ArgumentError Dagger.gemm_mp!(newC(), DA, DB; accuracy=1e-6, cast_before_transfer=false)
     end
 
+    @testset "demotions are scoped to their sources' memory space" begin
+        for w in procs()
+            proc = Dagger.ThreadProc(w, 1)
+            sc = Dagger._mp_source_scope(proc)
+            inscope = Dagger.compatible_processors(sc)
+            @test !isempty(inscope)
+            @test all(p -> Dagger.root_worker_id(p) == w, inscope)
+            # A caller's scope that excludes the sources' space wins
+            others = filter(!=(w), procs())
+            isempty(others) && continue
+            user = Dagger.scope(worker=first(others))
+            got = Dagger.with_options(() -> Dagger._mp_source_scope(proc); scope=user)
+            @test all(p -> Dagger.root_worker_id(p) == first(others), Dagger.compatible_processors(got))
+        end
+    end
+
     @testset "rectangular tile grid" begin
         A2, B2 = A[:, 1:384], B[1:384, 1:256]
         C, pA, pB = Dagger.gemm_mp!(zeros(Blocks(bs, bs), Float64, n, 256),

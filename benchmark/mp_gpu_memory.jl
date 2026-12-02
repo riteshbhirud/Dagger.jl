@@ -77,8 +77,18 @@ pool_by_type() = isdefined(Dagger, :mp_pool_stats_by_type) ?
           (hasproperty(s, :acquired) ? "$(s.acquired)a/$(s.released)r" : "") for ((T, d), s) in
           sort!(collect(Dagger.mp_pool_stats_by_type()); by=x -> string(x[1]))), " ") : ""
 function settle!()
-    GC.gc(true); GC.gc(false)
-    HAVE_CUDA && (CUDA.synchronize(); CUDA.reclaim())
+    # Until live bytes stop falling: dropping a DArray only queues its release
+    # in MemPool (AGENTS.md lesson 77)
+    prev = typemax(Int)
+    for _ in 1:10
+        GC.gc(true)
+        HAVE_CUDA && (CUDA.synchronize(); CUDA.reclaim())
+        HAVE_CUDA || break
+        sleep(0.5)
+        cur = CUDA.used_memory()
+        cur >= prev && break
+        prev = cur
+    end
     return nothing
 end
 # ‖A - LLᵀ‖_F / ‖A‖_F, tile by tile on the host (L tiles fetched one at a time)

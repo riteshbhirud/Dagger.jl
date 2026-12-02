@@ -84,9 +84,15 @@ function _gemm_mp!(C, A, B, accuracy, lattice, shadow_cache)
         push!(get!(Vector{Any}, groups, chunk_of(X[ij...]).processor), (s, X[ij...]))
     end
 
+    _mp_with_shadows(shadows) do
     Dagger.spawn_datadeps() do
-        for (_, pairs) in groups
-            Dagger.spawn(_mp_demote_all!, Iterators.flatten((Out(s), In(x)) for (s, x) in pairs)...)
+        # Each demotion runs where its sources are, so only the low-precision
+        # copy ever leaves that memory space. Left to the scheduler, it can
+        # run anywhere: it is the region's first task, so Datadeps has no
+        # location for its arguments yet and places it by rotation.
+        for (proc, pairs) in groups
+            Dagger.spawn(_mp_demote_all!, Options(; scope=_mp_source_scope(proc)),
+                         Iterators.flatten((Out(s), In(x)) for (s, x) in pairs)...)
         end
         # Diagonal visiting order and per-tile k sequence of `gemm_dagger!`
         for d in 0:Cmt-1, n in 1:Cnt
@@ -104,10 +110,19 @@ function _gemm_mp!(C, A, B, accuracy, lattice, shadow_cache)
             end
         end
     end
-    _mp_release_shadows!(shadows)
+    end   # _mp_with_shadows
     return C, pmapA, pmapB
 end
 
+# Scope of the processors that share the memory space of `proc`, the processor
+# holding a demotion's sources, within the caller's scope. The caller's scope
+# alone when it excludes that space (the conversion must then move the source).
+function _mp_source_scope(proc)
+    user = get_compute_scope()
+    here = UnionScope(AbstractScope[ExactScope(p) for p in processors(only(memory_spaces(proc)))])
+    both = constrain(user, here)
+    return both isa InvalidScope ? user : both
+end
 # `dst_i .= src_i` for each (dst, src) pair, as one task
 function _mp_demote_all!(args...)
     for i in 1:2:length(args)

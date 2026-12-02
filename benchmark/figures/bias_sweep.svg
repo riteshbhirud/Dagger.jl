@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" font-family="sans-serif" font-size="12">
+<rect width="640" height="300" fill="white"/>
+<line x1="70" y1="240" x2="570" y2="240" stroke="#333"/><line x1="70" y1="30" x2="70" y2="240" stroke="#333"/><line x1="570" y1="30" x2="570" y2="240" stroke="#333"/>
+<text x="111.66666666666666" y="256" text-anchor="middle">0.5</text><line x1="111.66666666666666" y1="240" x2="111.66666666666666" y2="244" stroke="#333"/>
+<text x="194.99999999999994" y="256" text-anchor="middle">0.6</text><line x1="194.99999999999994" y1="240" x2="194.99999999999994" y2="244" stroke="#333"/>
+<text x="319.99999999999994" y="256" text-anchor="middle">0.75</text><line x1="319.99999999999994" y1="240" x2="319.99999999999994" y2="244" stroke="#333"/>
+<text x="444.99999999999994" y="256" text-anchor="middle">0.9</text><line x1="444.99999999999994" y1="240" x2="444.99999999999994" y2="244" stroke="#333"/>
+<text x="528.3333333333333" y="256" text-anchor="middle">1.0</text><line x1="528.3333333333333" y1="240" x2="528.3333333333333" y2="244" stroke="#333"/>
+<text x="62" y="244.0" text-anchor="end">0</text>
+<text x="62" y="174.0" text-anchor="end">2</text>
+<text x="62" y="104.0" text-anchor="end">4</text>
+<text x="62" y="34.0" text-anchor="end">6</text>
+<text x="578" y="244.0">0</text>
+<text x="578" y="174.0">40</text>
+<text x="578" y="104.0">80</text>
+<text x="578" y="34.0">120</text>
+<line x1="111.66666666666666" y1="30" x2="111.66666666666666" y2="240" stroke="#999" stroke-dasharray="4 3"/><text x="115.66666666666666" y="42" fill="#666">tie at 0.5 (predicted)</text>
+<line x1="194.99999999999994" y1="30" x2="194.99999999999994" y2="240" stroke="#999" stroke-dasharray="4 3"/><text x="198.99999999999994" y="42" fill="#666">tie at 0.6 (predicted)</text>
+<polyline fill="none" stroke="#1f6feb" stroke-width="2" points="111.66666666666666,63.25 194.99999999999994,175.18 319.99999999999994,176.93 444.99999999999994,171.365 528.3333333333333,170.7"/>
+<polyline fill="none" stroke="#d1242f" stroke-width="2" stroke-dasharray="6 3" points="111.66666666666666,46.24000000000001 194.99999999999994,225.552 319.99999999999994,225.328 444.99999999999994,225.44 528.3333333333333,225.328"/>
+<circle cx="111.66666666666666" cy="63.25" r="3.5" fill="#1f6feb"/><circle cx="111.66666666666666" cy="46.24000000000001" r="3.5" fill="#d1242f"/>
+<circle cx="194.99999999999994" cy="175.18" r="3.5" fill="#1f6feb"/><circle cx="194.99999999999994" cy="225.552" r="3.5" fill="#d1242f"/>
+<circle cx="319.99999999999994" cy="176.93" r="3.5" fill="#1f6feb"/><circle cx="319.99999999999994" cy="225.328" r="3.5" fill="#d1242f"/>
+<circle cx="444.99999999999994" cy="171.365" r="3.5" fill="#1f6feb"/><circle cx="444.99999999999994" cy="225.44" r="3.5" fill="#d1242f"/>
+<circle cx="528.3333333333333" cy="170.7" r="3.5" fill="#1f6feb"/><circle cx="528.3333333333333" cy="225.328" r="3.5" fill="#d1242f"/>
+<text x="320.0" y="278" text-anchor="middle">DATADEPS_LOCALITY_BIAS</text>
+<text x="18" y="135.0" transform="rotate(-90 18 135.0)" text-anchor="middle" fill="#1f6feb">wall time (s)</text>
+<text x="626" y="135.0" transform="rotate(90 626 135.0)" text-anchor="middle" fill="#d1242f">C moved between GPUs (GB, 1000 MiB)</text>
+<text x="70" y="18">Same-driver Float64 GEMM, 2×H100, n=32768, tile 2048, one process per bias (job 2388197)</text></svg>
