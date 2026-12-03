@@ -271,8 +271,6 @@ Residual: ‖A − LLᵀ‖<sub>F</sub>/‖A‖<sub>F</sub> for Cholesky and ‖
 <h2>Open items</h2>
 <ul>
 <li>H100, tile 2048: mixed Cholesky reaches 0.30–0.38 of its kernel floor vs 0.54–0.61 for Float64 (n = 32768), so the loss is outside the kernels. Haven't profiled where yet.</li>
-<li>Two things for Julian: the tie at bias 0.5, and the per-call device memory growth in Float64 Cholesky.</li>
-<li>umd-cscdr-gpu002 can't load CUDA in this environment ("precompiled without an NVIDIA driver present"); rebuilding the JLL caches didn't help; the runs above avoided it.</li>
 </ul>
 
 <script>
