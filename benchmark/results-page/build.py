@@ -275,10 +275,6 @@ Residual: ‖A − LLᵀ‖<sub>F</sub>/‖A‖<sub>F</sub> for Cholesky and ‖
 <li>umd-cscdr-gpu002 can't load CUDA in this environment ("precompiled without an NVIDIA driver present"); rebuilding the JLL caches didn't help; the runs above avoided it.</li>
 </ul>
 
-<footer>
-<p>Raw data, in <code>data/</code> next to this page: Cholesky jobs 2415819 and 2447351 (A100), 2415820 and 2415825 (H100); one-GPU GEMM jobs 2415822 and 2447354 (A100), 2415823 and 2415828 (H100); two-GPU GEMM jobs 2447352 and 2447353 (A100), 2388197 processes 1 and 2 (H100, including the bias sweep and per-row copy traces); device memory job 2447342 (log and the extracted <code>i5_memory_per_call.csv</code>). Page and figures built by <code>build.py</code> from those files.</p>
-</footer>
-
 <script>
 {{
 const D={json.dumps(table)};
