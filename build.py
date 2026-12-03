@@ -230,7 +230,7 @@ footer{{margin-top:40px;border-top:1px solid #ccc;padding-top:12px;font-size:13p
 code{{font-size:.92em}}
 </style></head><body>
 <h1>Mixed-precision Cholesky and GEMM in Dagger: results, Dec 2 2026</h1>
-<p class="sub">Cholesky (n = 16384 and 32768) and GEMM (n = 32768), tiles 2048 and 4096, accuracy targets 1e-4, 1e-6 and 1e-8, lattice FP64/BF16/FP16; commit 2e98b199 on <code>rb/mp-cholesky-v1</code>; NVIDIA A100-SXM4-80GB and H100 80GB HBM3, one and two GPUs per run.</p>
+<p class="sub">Cholesky (n = 16384 and 32768) and GEMM (n = 32768), tiles 2048 and 4096, accuracy targets 1e-4, 1e-6 and 1e-8, lattice FP64/BF16/FP16; NVIDIA A100-SXM4-80GB and H100 80GB HBM3, one and two GPUs per run.</p>
 
 <h2>Setup</h2>
 <p>Same-driver Float64: <code>cholesky_mp!</code> or <code>gemm_mp!</code> with <code>lattice=(Float64,)</code>, same code as mixed, nothing demoted.<br>
@@ -259,7 +259,7 @@ Residual: ‖A − LLᵀ‖<sub>F</sub>/‖A‖<sub>F</sub> for Cholesky and ‖
 {sweep_rows}
 </tbody></table>
 <img src="figures/bias_sweep.svg" alt="Wall time and bytes of C moved against locality bias">
-<p>At the default bias of 0.5 on two GPUs, a Float64 GEMM update whose A and B tiles are on both GPUs gives C's GPU and the rotation's pick the same score, 0.5 × 1.0 − 0.5 × 0.5 = 0.5 × 0.5 − 0 = 0.25 (<code>score = bias * locality - (1 - bias) * staleness</code>, <code>src/datadeps/scheduling.jl:679</code>), and the comparison <code>score &gt; best_score</code> keeps the rotation's pick, so C is copied to the other GPU on about every second update. Raising the bias to 0.6 reduces the C traffic from {s0['c_mib']:,.0f} to {s6['c_mib']:,.0f} MiB and the wall time from {s0['wall']:.2f} to {s6['wall']:.2f} s, and from 0.6 to 1.0 the C traffic stays within {cs[0]:,.0f}–{max(cs):,.0f} MiB and the wall time within {min(walls):.2f}–{max(walls):.2f} s. A second tie I expected at 0.6 didn't show up; not checked yet. Details: <a href="https://github.com/riteshbhirud/Dagger.jl/blob/rb/mp-cholesky-v1/benchmark/scheduler-tiebreak-note.md">scheduler-tiebreak-note.md</a></p>
+<p>At the default bias of 0.5 on two GPUs, a Float64 GEMM update whose A and B tiles are on both GPUs gives C's GPU and the rotation's pick the same score, 0.5 × 1.0 − 0.5 × 0.5 = 0.5 × 0.5 − 0 = 0.25 (<code>score = bias * locality - (1 - bias) * staleness</code>), and the comparison <code>score &gt; best_score</code> keeps the rotation's pick, so C is copied to the other GPU on about every second update. Raising the bias to 0.6 reduces the C traffic from {s0['c_mib']:,.0f} to {s6['c_mib']:,.0f} MiB and the wall time from {s0['wall']:.2f} to {s6['wall']:.2f} s, and from 0.6 to 1.0 the C traffic stays within {cs[0]:,.0f}–{max(cs):,.0f} MiB and the wall time within {min(walls):.2f}–{max(walls):.2f} s. A second tie I expected at 0.6 didn't show up; not checked yet. Details: <a href="https://github.com/riteshbhirud/Dagger.jl/blob/rb/mp-cholesky-v1/benchmark/scheduler-tiebreak-note.md">scheduler-tiebreak-note.md</a></p>
 
 <h2>Device memory per call</h2>
 <table><thead><tr><th class="l">series (one A100, n = 4096, tile 512, 60 calls)</th><th class="l">CUDA task pool</th><th>slope, all calls (MiB/call)</th><th>slope, calls 31–60 (MiB/call)</th><th>largest rise over call 2 (MiB)</th></tr></thead><tbody>
@@ -276,7 +276,7 @@ Residual: ‖A − LLᵀ‖<sub>F</sub>/‖A‖<sub>F</sub> for Cholesky and ‖
 </ul>
 
 <footer>
-<p>Raw data, in <code>data/</code> next to this page: Cholesky jobs 2415819 and 2447351 (A100), 2415820 and 2415825 (H100); one-GPU GEMM jobs 2415822 and 2447354 (A100), 2415823 and 2415828 (H100); two-GPU GEMM jobs 2447352 and 2447353 (A100), 2388197 processes 1 and 2 (H100, including the bias sweep and per-row copy traces); device memory job 2447342 (log and the extracted <code>i5_memory_per_call.csv</code>). Code under test: commit 2e98b199 (the jobs ran <code>b6342cd5</code> plus the Step 5 patch, identical in <code>src/</code>). Page and figures built by <code>build.py</code> from those files.</p>
+<p>Raw data, in <code>data/</code> next to this page: Cholesky jobs 2415819 and 2447351 (A100), 2415820 and 2415825 (H100); one-GPU GEMM jobs 2415822 and 2447354 (A100), 2415823 and 2415828 (H100); two-GPU GEMM jobs 2447352 and 2447353 (A100), 2388197 processes 1 and 2 (H100, including the bias sweep and per-row copy traces); device memory job 2447342 (log and the extracted <code>i5_memory_per_call.csv</code>). Page and figures built by <code>build.py</code> from those files.</p>
 </footer>
 
 <script>
