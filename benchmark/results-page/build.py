@@ -104,6 +104,7 @@ for ax, (op, gpu) in zip(axes, [("Cholesky", "A100"), ("Cholesky", "H100"), ("GE
     ax.set_xlabel("tile size")
 axes[0].set_ylabel("same-driver F64 time / mixed time")
 axes[0].set_ylim(0.5, 1.8)
+fig.suptitle("Speed vs tile size, n = 32768, one GPU", fontsize=11)
 axes[-1].legend(loc="upper left", bbox_to_anchor=(1.02, 1.0), frameon=False, fontsize=9)
 fig.tight_layout()
 fig.savefig(os.path.join(FIG, "speed_vs_tile.svg"))
@@ -232,7 +233,13 @@ code{{font-size:.92em}}
 <p class="sub">Cholesky (n = 16384 and 32768) and GEMM (n = 32768), tiles 2048 and 4096, accuracy targets 1e-4, 1e-6 and 1e-8, lattice FP64/BF16/FP16; commit 2e98b199 on <code>rb/mp-cholesky-v1</code>; NVIDIA A100-SXM4-80GB and H100 80GB HBM3, one and two GPUs per run.</p>
 
 <h2>Setup</h2>
-<p>Same-driver Float64 is <code>cholesky_mp!</code> or <code>gemm_mp!</code> with <code>lattice=(Float64,)</code>, so it runs the same code as mixed with no tile demoted. Speed is same-driver Float64 wall time divided by mixed wall time. The floor is the time of the same kernels with the same precision map in a plain CUDA.jl loop with no Dagger; floor speedup is the Float64 floor divided by the mixed floor, and floor fraction is floor time divided by wall time. Bytes is mixed GPU-to-GPU traffic divided by same-driver Float64 traffic; a single GPU moves none. Each configuration ran in two separate processes (two Slurm jobs), each reporting the median of 3 timed runs after one warm-up, and each table cell gives the range over the two. Two-GPU GEMM ran with <code>DATADEPS_LOCALITY_BIAS = 0.75</code> for both mixed and Float64 (see the bias sweep) and has no floor of its own. Residual/target is ‖A − LLᵀ‖<sub>F</sub>/‖A‖<sub>F</sub> for Cholesky and ‖C − AB‖<sub>F</sub>/(‖A‖<sub>F</sub>‖B‖<sub>F</sub>) for GEMM, divided by the target.</p>
+<p>Same-driver Float64: <code>cholesky_mp!</code> or <code>gemm_mp!</code> with <code>lattice=(Float64,)</code>, same code as mixed, nothing demoted.<br>
+Speed: Float64 wall time divided by mixed wall time.<br>
+Floor: the same kernels with the same precision map run in a plain CUDA.jl loop with no Dagger. Floor speedup is Float64 floor over mixed floor. Floor fraction is floor over wall.<br>
+Bytes: mixed GPU-to-GPU traffic over Float64's. One GPU moves none.<br>
+Each configuration: two Slurm jobs, each the median of 3 runs after a warm-up. Cells show the range over the two.<br>
+Two-GPU GEMM ran at locality bias 0.75 for both variants and has no floor of its own.<br>
+Residual: ‖A − LLᵀ‖<sub>F</sub>/‖A‖<sub>F</sub> for Cholesky and ‖C − AB‖<sub>F</sub>/(‖A‖<sub>F</sub>‖B‖<sub>F</sub>) for GEMM, divided by the target.</p>
 
 <h2>Results table</h2>
 <div class="filters" role="group" aria-label="Filter by operation"><span>Operation:</span>
@@ -242,7 +249,7 @@ code{{font-size:.92em}}
 <div class="scroll"><table id="t"><thead><tr>
 <th class="l" data-c="0">op</th><th class="l" data-c="1">GPU</th><th data-c="2">GPUs</th><th data-c="3">n</th><th data-c="4">tile</th><th data-c="5">target</th><th data-c="6">speed</th><th data-c="7">bytes</th><th data-c="8">residual / target</th><th data-c="9">floor speedup</th><th data-c="10">floor fraction, mixed / F64</th>
 </tr></thead><tbody></tbody></table></div>
-<p class="cap">{len(rows)} rows, {missing} missing. Click a column heading to sort; ranges sort by their lower end.</p>
+<p class="cap">{len(rows)} rows. Click a heading to sort; ranges sort by their lower end.</p>
 
 <img src="figures/speed_vs_tile.svg" alt="Speed and floor speedup against tile size for Cholesky and GEMM on the A100 and H100, n = 32768, one GPU">
 <p class="cap">Speed (solid, with the range over the two processes) and floor speedup (dashed) against tile size, n = 32768, one GPU. The gray horizontal line is 1.0. Cholesky at n = 16384 and two-GPU GEMM are in the table only. Data: the one-GPU CSVs in <code>data/</code>.</p>
@@ -252,21 +259,21 @@ code{{font-size:.92em}}
 {sweep_rows}
 </tbody></table>
 <img src="figures/bias_sweep.svg" alt="Wall time and bytes of C moved against locality bias">
-<p>At the default bias of 0.5 on two GPUs, a Float64 GEMM update whose A and B tiles are on both GPUs gives C's GPU and the rotation's pick the same score, 0.5 × 1.0 − 0.5 × 0.5 = 0.5 × 0.5 − 0 = 0.25 (<code>score = bias * locality - (1 - bias) * staleness</code>, <code>src/datadeps/scheduling.jl:679</code>), and the comparison <code>score &gt; best_score</code> keeps the rotation's pick, so C is copied to the other GPU on about every second update. Raising the bias to 0.6 reduces the C traffic from {s0['c_mib']:,.0f} to {s6['c_mib']:,.0f} MiB and the wall time from {s0['wall']:.2f} to {s6['wall']:.2f} s, and from 0.6 to 1.0 the C traffic stays within {cs[0]:,.0f}–{max(cs):,.0f} MiB and the wall time within {min(walls):.2f}–{max(walls):.2f} s. I had predicted a second, smaller drop between 0.6 and 0.75 from a tie at 0.6; it did not appear, and I have not checked why. The report is in <code>benchmark/scheduler-tiebreak-note.md</code>.</p>
+<p>At the default bias of 0.5 on two GPUs, a Float64 GEMM update whose A and B tiles are on both GPUs gives C's GPU and the rotation's pick the same score, 0.5 × 1.0 − 0.5 × 0.5 = 0.5 × 0.5 − 0 = 0.25 (<code>score = bias * locality - (1 - bias) * staleness</code>, <code>src/datadeps/scheduling.jl:679</code>), and the comparison <code>score &gt; best_score</code> keeps the rotation's pick, so C is copied to the other GPU on about every second update. Raising the bias to 0.6 reduces the C traffic from {s0['c_mib']:,.0f} to {s6['c_mib']:,.0f} MiB and the wall time from {s0['wall']:.2f} to {s6['wall']:.2f} s, and from 0.6 to 1.0 the C traffic stays within {cs[0]:,.0f}–{max(cs):,.0f} MiB and the wall time within {min(walls):.2f}–{max(walls):.2f} s. A second tie I expected at 0.6 didn't show up; not checked yet. Details: <a href="https://github.com/riteshbhirud/Dagger.jl/blob/rb/mp-cholesky-v1/benchmark/scheduler-tiebreak-note.md">scheduler-tiebreak-note.md</a></p>
 
 <h2>Device memory per call</h2>
 <table><thead><tr><th class="l">series (one A100, n = 4096, tile 512, 60 calls)</th><th class="l">CUDA task pool</th><th>slope, all calls (MiB/call)</th><th>slope, calls 31–60 (MiB/call)</th><th>largest rise over call 2 (MiB)</th></tr></thead><tbody>
 {mem_rows}
 </tbody></table>
 <img src="figures/memory_per_call.svg" alt="Allocated device memory against call number for four series">
-<p>The growth is in allocated bytes (CUDA's <code>USED_MEM_CURRENT</code>); memory the CUDA pool reserved but left free stayed between {free_lo:.0f} and {free_hi:.0f} MiB and is not counted. The mixed-precision buffer pool held zero buffers in use after every call, and I have not found what holds the memory. The reproducer is <code>benchmark/mp_gpu_i5_diag.jl</code>, with the command in <code>benchmark/i5-note.md</code>.</p>
+<p>The growth is in allocated bytes; memory the CUDA pool reserved but left free stayed between {free_lo:.0f} and {free_hi:.0f} MiB and is not counted. The mixed-precision buffer pool held zero buffers in use after every call, and I have not found what holds the memory. The reproducer is <code>benchmark/mp_gpu_i5_diag.jl</code>, with the command in <code>benchmark/i5-note.md</code>.</p>
 
 <h2>Open items</h2>
-<ol>
-<li>On the H100 at tile 2048, mixed Cholesky reaches 0.30–0.38 of its kernel floor against 0.54–0.61 for same-driver Float64 (n = 32768), so it loses time outside the kernels; I have not measured where.</li>
-<li>Two scheduler changes for the Dagger maintainers: the locality tie at bias 0.5, and the device memory that Dagger's Float64 Cholesky keeps per call.</li>
-<li>On one A100 node (umd-cscdr-gpu002), CUDA does not load in this environment ("precompiled without an NVIDIA driver present"), and rebuilding the CUDA JLL caches did not change that; the runs above avoided the node.</li>
-</ol>
+<ul>
+<li>H100, tile 2048: mixed Cholesky reaches 0.30–0.38 of its kernel floor vs 0.54–0.61 for Float64 (n = 32768), so the loss is outside the kernels. Haven't profiled where yet.</li>
+<li>Two things for Julian: the tie at bias 0.5, and the per-call device memory growth in Float64 Cholesky.</li>
+<li>umd-cscdr-gpu002 can't load CUDA in this environment ("precompiled without an NVIDIA driver present"); rebuilding the JLL caches didn't help; the runs above avoided it.</li>
+</ul>
 
 <footer>
 <p>Raw data, in <code>data/</code> next to this page: Cholesky jobs 2415819 and 2447351 (A100), 2415820 and 2415825 (H100); one-GPU GEMM jobs 2415822 and 2447354 (A100), 2415823 and 2415828 (H100); two-GPU GEMM jobs 2447352 and 2447353 (A100), 2388197 processes 1 and 2 (H100, including the bias sweep and per-row copy traces); device memory job 2447342 (log and the extracted <code>i5_memory_per_call.csv</code>). Code under test: commit 2e98b199 (the jobs ran <code>b6342cd5</code> plus the Step 5 patch, identical in <code>src/</code>). Page and figures built by <code>build.py</code> from those files.</p>
