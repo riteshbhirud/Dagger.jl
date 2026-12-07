@@ -1,0 +1,9 @@
+# Before the fix (origin/jps/dev 726d9d95), test/datadeps_locality.jl, 3 worker processes
+Test Summary:          | Pass  Total  Time
+DATADEPS_LOCALITY_BIAS |    5      5  4.6s
+locality tie between two spaces goes to the space holding the written argument: Test Failed at /scratch4/workspace/rbhirud_umass_edu-RL_experiments/dagger_project/Dagger.jl-sched-tiebreak/test/datadeps_locality.jl:141
+  Expression: tie_run(0.5) == fill(s2, 6)
+   Evaluated: CPURAMMemorySpace[CPURAMMemorySpace(2), CPURAMMemorySpace(3), CPURAMMemorySpace(2), CPURAMMemorySpace(3), CPURAMMemorySpace(2), CPURAMMemorySpace(3)] == CPURAMMemorySpace[CPURAMMemorySpace(3), CPURAMMemorySpace(3), CPURAMMemorySpace(3), CPURAMMemorySpace(3), CPURAMMemorySpace(3), CPURAMMemorySpace(3)]
+Test Summary:                                                                  | Pass  Fail  Total  Time
+locality tie between two spaces goes to the space holding the written argument |    2     1      3  2.3s
+RNG of the outermost testset: Random.Xoshiro(0x46f257867ee1f636, 0x4886fb46443d3546, 0x0aedfae7b7622832, 0x86f233f833781337, 0x07cc9ba948cce583)

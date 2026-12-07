@@ -1,0 +1,11 @@
+# After the fix (rb/sched-tiebreak f4206fba)
+## locality_after
+Test Summary:          | Pass  Total  Time
+DATADEPS_LOCALITY_BIAS |    5      5  4.6s
+Test Summary:                                                                  | Pass  Total  Time
+locality tie between two spaces goes to the space holding the written argument |    3      3  0.3s
+## sched_after
+Test Summary:          | Pass  Broken  Total     Time
+datadeps/scheduling.jl |  472       1    473  1m55.9s
+Test Summary:        | Pass  Total  Time
+datadeps_locality.jl |    8      8  1.6s
