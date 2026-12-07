@@ -19,6 +19,8 @@ nvidia-smi --query-gpu=index,name,driver_version,memory.total --format=csv
 git -C "$WT" log --oneline -1; git -C "$WT" diff | sha256sum
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 DAGGER_CUDA_TASK_POOL=1 DAGGER_MP_PROFILE=0
 # TABLE_NS / TABLE_TILES / TABLE_ACCS / TABLE_VARIANTS select a subset (defaults: the Dec 2 grid)
+# (lists separated by ":" or ",": sbatch --export splits on ",")
+for v in TABLE_NS TABLE_TILES TABLE_ACCS TABLE_VARIANTS; do [ -n "${!v:-}" ] && export "$v=${!v//:/,}"; done
 export DAGGER_MP_LATTICE=f64,bf16,f16 DAGGER_MP_VARIANTS="${TABLE_VARIANTS:-f64,mp_f64,mp}"
 "$JULIA" --project="$ENV_DIR" -e 'using CUDA; CUDA.functional() || exit(3); println("CUDA ok: ", CUDA.name(CUDA.device()))' || { echo "CUDA not functional; stopping"; exit 1; }
 OUT="$WT/benchmark/results/$(hostname -s)-tablechol-${SLURM_JOB_ID}"; mkdir -p "$OUT"; cp -r "$SCRIPTS" "$OUT/scripts"
