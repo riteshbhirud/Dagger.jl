@@ -1076,12 +1076,6 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                                                                Out(s1), Out(s2), Out(s3))
                         else
                             Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
-                            if dyn(m, k)
-                                s1, s2, s3 = slot(m, k, 1), slot(m, k, 2), slot(m, k, 3)
-                                Dagger.@spawn mp_demote_recheck!(Out(sels[(m, k)]), In(Ac[m, k]),
-                                                                 bounds(m, k), maxes(m, k),
-                                                                 Out(s1), Out(s2), Out(s3))
-                            end
                         end
                     end
                     for n in range(k+1, nt)

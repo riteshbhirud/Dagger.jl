@@ -1,0 +1,8 @@
+Precompiling packages...
+  51288.5 ms  ✓ Dagger
+   4255.2 ms  ✓ Dagger → DistributionsExt
+   4685.4 ms  ✓ Dagger → SparseArraysExt
+  3 dependencies successfully precompiled in 60 seconds. 100 already precompiled.
+[ Info: No functional GPU: CUDA tests skipped
+Test Summary:                          | Pass  Broken  Total     Time
+mixed-precision test matrix, 0 workers | 1304       1   1305  5m16.2s
