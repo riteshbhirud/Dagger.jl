@@ -18,11 +18,12 @@ hostname; date; module list 2>&1 || true; command -v "$JULIA"; "$JULIA" --versio
 nvidia-smi --query-gpu=index,name,driver_version,memory.total --format=csv
 git -C "$WT" log --oneline -1; git -C "$WT" diff | sha256sum
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 DAGGER_CUDA_TASK_POOL=1 DAGGER_MP_PROFILE=0
-export DAGGER_MP_LATTICE=f64,bf16,f16 DAGGER_MP_VARIANTS=f64,mp_f64,mp
+# TABLE_NS / TABLE_TILES / TABLE_ACCS / TABLE_VARIANTS select a subset (defaults: the Dec 2 grid)
+export DAGGER_MP_LATTICE=f64,bf16,f16 DAGGER_MP_VARIANTS="${TABLE_VARIANTS:-f64,mp_f64,mp}"
 "$JULIA" --project="$ENV_DIR" -e 'using CUDA; CUDA.functional() || exit(3); println("CUDA ok: ", CUDA.name(CUDA.device()))' || { echo "CUDA not functional; stopping"; exit 1; }
 OUT="$WT/benchmark/results/$(hostname -s)-tablechol-${SLURM_JOB_ID}"; mkdir -p "$OUT"; cp -r "$SCRIPTS" "$OUT/scripts"
 run() { "$JULIA" -t "$THREADS" --project="$ENV_DIR" "$SCRIPTS/jobA_cholesky.jl" "$1"; }
 DAGGER_MP_NS=4096 DAGGER_MP_TILES=1024 DAGGER_MP_ACCS=1e-6 DAGGER_MP_REPS=1 run "$OUT/smoke.csv"
 if grep -qE ',error|floor precision map differs' "$OUT/smoke.csv"; then echo "smoke failed"; cat "$OUT/smoke.csv"; exit 1; fi
-DAGGER_MP_NS=16384,32768 DAGGER_MP_TILES=2048,4096 run "$OUT/jobA_cholesky.csv"
+DAGGER_MP_NS="${TABLE_NS:-16384,32768}" DAGGER_MP_TILES="${TABLE_TILES:-2048,4096}" DAGGER_MP_ACCS="${TABLE_ACCS:-1e-4,1e-6,1e-8}" run "$OUT/jobA_cholesky.csv"
 echo "results in $OUT"; date
