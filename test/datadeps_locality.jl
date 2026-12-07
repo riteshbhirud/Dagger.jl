@@ -90,3 +90,50 @@ import Dagger: DataDepsState, ArgumentWrapper, DTaskSpec, Argument,
         @test length(Set([seq0, seq_half, seq1])) == 3
     end
 end
+
+@testset "DATADEPS_LOCALITY_BIAS tie-break" begin
+    if nprocs() < 3
+        @test_skip "Needs 2 worker processes (-p 2)"
+    else
+        pids = workers()[1:2]
+        all_procs = [first(filter(p -> p isa Dagger.ThreadProc,
+                                  collect(Dagger.get_processors(Dagger.OSProc(pid)))))
+                     for pid in pids]
+        all_scope = UnionScope(map(ExactScope, all_procs))
+        s1, s2 = CPURAMMemorySpace(pids[1]), CPURAMMemorySpace(pids[2])
+
+        rawA, rawB, rawC = fill(0.0, 4096), fill(0.0, 4096), fill(0.0, 4096)
+        state = DataDepsState()
+        chunks = map(Dagger.tochunk, (rawA, rawB, rawC))
+        for (raw, c) in zip((rawA, rawB, rawC), chunks)
+            state.raw_arg_to_chunk[raw] = c
+        end
+        state.arg_current[ArgumentWrapper(chunks[1], identity)] = Set([s1, s2])
+        state.arg_current[ArgumentWrapper(chunks[2], identity)] = Set([s1, s2])
+        state.arg_current[ArgumentWrapper(chunks[3], identity)] = Set([s2])
+
+        task = Dagger.@spawn 1 + 1
+        fetch(task)
+        spec = DTaskSpec(Argument[Argument(1, identity), Argument(2, Dagger.InOut(rawC)),
+                                  Argument(3, In(rawA)), Argument(4, In(rawB))], Options())
+
+        function tie_run(bias; ntasks=6)
+            old_bias = Dagger.DATADEPS_LOCALITY_BIAS[]
+            Dagger.DATADEPS_LOCALITY_BIAS[] = bias
+            try
+                sched = RoundRobinScheduler()
+                return map(1:ntasks) do _
+                    proc = datadeps_schedule_task(sched, state, all_procs, all_scope,
+                                                  all_scope, spec, task)
+                    only(Dagger.memory_spaces(proc))
+                end
+            finally
+                Dagger.DATADEPS_LOCALITY_BIAS[] = old_bias
+            end
+        end
+
+        @test tie_run(0.5) == fill(s2, 6)
+        @test tie_run(0.75) == fill(s2, 6)
+        @test tie_run(0.0) == [isodd(i) ? s1 : s2 for i in 1:6]
+    end
+end

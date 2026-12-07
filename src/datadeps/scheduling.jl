@@ -677,14 +677,16 @@ function datadeps_schedule_task(sched::RoundRobinScheduler, state::Union{DataDep
                 # measurement bolted on.
                 #
                 # Scanned in rotation order (not `findmax` over `weights`) so
-                # ties -- and `bias == 0`, see below -- resolve to whichever
-                # candidate pure round robin would have picked, deterministically,
-                # rather than depending on `Dict` iteration order (which would
-                # not be rank-uniform under MPI).
+                # ties that remain after the locality tie-break below -- and
+                # `bias == 0`, see below -- resolve to whichever candidate pure
+                # round robin would have picked, deterministically, rather than
+                # depending on `Dict` iteration order (which would not be
+                # rank-uniform under MPI).
                 maxw = maximum(values(weights))
                 if maxw > 0
                     best_idx = proc_idx
                     best_score = -Inf
+                    best_locality = -Inf
                     n = length(all_procs)
                     for offset in 0:(n - 1)
                         idx = mod1(proc_idx + offset, n)
@@ -694,8 +696,12 @@ function datadeps_schedule_task(sched::RoundRobinScheduler, state::Union{DataDep
                         locality = get(weights, space, 0.0) / maxw  # 1.0 = fully resident here
                         staleness = offset / n                      # 0.0 = round robin's own pick
                         score = bias * locality - (1 - bias) * staleness
-                        if score > best_score
+                        # At bias 0.5, a written argument's own space can tie with
+                        # the rotation's pick; break the tie toward resident bytes
+                        if score > best_score ||
+                           (score == best_score && locality > best_locality)
                             best_score = score
+                            best_locality = locality
                             best_idx = idx
                         end
                     end
