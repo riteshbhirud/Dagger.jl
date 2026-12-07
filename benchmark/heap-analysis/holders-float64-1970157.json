@@ -1,0 +1,230 @@
+{
+ "CUDACore.Managed{CUDACore.DeviceMemory}": {
+  "n": 49,
+  "groups": [
+   [
+    "GC roots.GC roots / Memory{Any}.global_roots_list / Dagger.LockedObject{Array{Pair{String, Task},.[18446744073709551615] / Array{Pair{String, Task}, 1}.payload / Memory{Pair{String, Task}}.ref.mem",
+    32,
+    [
+     "GC roots <-.GC roots-",
+     "Memory{Any} <-.global_roots_list-",
+     "Dagger.LockedObject{Array{Pair{String, Task}, 1}} <-.[18446744073709551615]-",
+     "Array{Pair{String, Task}, 1} <-.payload-",
+     "Memory{Pair{String, Task}} <-.ref.mem-",
+     "Task <-.[18446744073709551615]-",
+     "(stack frame) <-.stack-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "Dagger.Sch.DoTaskSpec <-.local var-",
+     "Dagger.Sch.TaskSpec <-.task-",
+     "Array{Dagger.Argument, 1} <-.data-",
+     "Memory{Dagger.Argument} <-.ref.mem-",
+     "Dagger.Argument <-.[18446744073709551615]-",
+     "CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory} <-.value-",
+     "GPUArrays.DataRef{CUDACore.Managed{CUDACore.DeviceMemory}} <-.data-",
+     "GPUArrays.RefCounted{CUDACore.Managed{CUDACore.DeviceMemory}} <-.rc-",
+     "CUDACore.Managed{CUDACore.DeviceMemory} <-.obj-"
+    ]
+   ],
+   [
+    "GC roots.GC roots / Memory{Any}.global_roots_list / CUDAExt.[18446744073709551615] / SimpleVector.bindings / Core.Binding.[238]",
+    11,
+    [
+     "GC roots <-.GC roots-",
+     "Memory{Any} <-.global_roots_list-",
+     "CUDAExt <-.[18446744073709551615]-",
+     "SimpleVector <-.bindings-",
+     "Core.Binding <-.[238]-",
+     "Core.BindingPartition <-.partitions-",
+     "Base.Dict{Int64, CUDAExt.DevicePool} <-.restriction-",
+     "Memory{CUDAExt.DevicePool} <-.vals-",
+     "Base.Channel{CUDAExt.PoolWorker} <-.[18446744073709551615]-",
+     "Array{CUDAExt.PoolWorker, 1} <-.data-",
+     "Memory{CUDAExt.PoolWorker} <-.ref.mem-",
+     "Base.Channel{CUDAExt.PoolWork} <-.[18446744073709551615]-",
+     "Base.IntrusiveLinkedList{Task} <-.cond_take.waitq-",
+     "Task <-.head-",
+     "Base.IdDict{Any, Any} <-.storage-",
+     "Memory{Any} <-.ht-",
+     "Base.Dict{CUDACore.CuContext, NamedTuple{(:handle, :stream), Tuple{cuS <-.[18446744073709551615]-",
+     "Memory{NamedTuple{(:handle, :stream), Tuple{cuSOLVER.DnHandle, CUDACor <-.vals-",
+     "cuSOLVER.DnHandle <-.[18446744073709551615]-",
+     "CUDACore.CuArray{Int32, 1, CUDACore.DeviceMemory} <-.info-",
+     "GPUArrays.DataRef{CUDACore.Managed{CUDACore.DeviceMemory}} <-.data-",
+     "GPUArrays.RefCounted{CUDACore.Managed{CUDACore.DeviceMemory}} <-.rc-",
+     "CUDACore.Managed{CUDACore.DeviceMemory} <-.obj-"
+    ]
+   ],
+   [
+    "GC roots.GC roots / Memory{Any}.global_roots_list / Base.Dict{Int64, MemPool.RefState}.[18446744073709551615] / Memory{MemPool.RefState}.vals / MemPool.RefState.[18446744073709551615]",
+    3,
+    [
+     "GC roots <-.GC roots-",
+     "Memory{Any} <-.global_roots_list-",
+     "Base.Dict{Int64, MemPool.RefState} <-.[18446744073709551615]-",
+     "Memory{MemPool.RefState} <-.vals-",
+     "MemPool.RefState <-.[18446744073709551615]-",
+     "MemPool.StorageState <-.storage-",
+     "Base.Some{Any} <-.data-",
+     "CUDACore.CuArray{Int64, 1, CUDACore.DeviceMemory} <-.value-",
+     "GPUArrays.DataRef{CUDACore.Managed{CUDACore.DeviceMemory}} <-.data-",
+     "GPUArrays.RefCounted{CUDACore.Managed{CUDACore.DeviceMemory}} <-.rc-",
+     "CUDACore.Managed{CUDACore.DeviceMemory} <-.obj-"
+    ]
+   ],
+   [
+    "GC roots.GC roots / Main.main_module / Dagger.[2] / SimpleVector.bindings / Core.Binding.[4611]",
+    2,
+    [
+     "GC roots <-.GC roots-",
+     "Main <-.main_module-",
+     "Dagger <-.[2]-",
+     "SimpleVector <-.bindings-",
+     "Core.Binding <-.[4611]-",
+     "Core.BindingPartition <-.partitions-",
+     "Base.Dict{Dagger._MPPoolKey, Array{Any, 1}} <-.restriction-",
+     "Memory{Array{Any, 1}} <-.vals-",
+     "Array{Any, 1} <-.[18446744073709551615]-",
+     "Memory{Any} <-.ref.mem-",
+     "CUDACore.CuArray{Float16, 2, CUDACore.DeviceMemory} <-.[18446744073709551615]-",
+     "GPUArrays.DataRef{CUDACore.Managed{CUDACore.DeviceMemory}} <-.data-",
+     "GPUArrays.RefCounted{CUDACore.Managed{CUDACore.DeviceMemory}} <-.rc-",
+     "CUDACore.Managed{CUDACore.DeviceMemory} <-.obj-"
+    ]
+   ],
+   [
+    "GC roots.GC roots / Core.MethodTable.global_method_table / Memory{Any}.backedges / Core.TypeName.[18446744073709551615] / SimpleVector.cache",
+    1,
+    [
+     "GC roots <-.GC roots-",
+     "Core.MethodTable <-.global_method_table-",
+     "Memory{Any} <-.backedges-",
+     "Core.TypeName <-.[18446744073709551615]-",
+     "SimpleVector <-.cache-",
+     "CUDACore.Managed{CUDACore.DeviceMemory} <-.[12]-"
+    ]
+   ]
+  ]
+ },
+ "CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory}": {
+  "n": 36,
+  "groups": [
+   [
+    "GC roots.GC roots / Memory{Any}.global_roots_list / Dagger.LockedObject{Array{Pair{String, Task},.[18446744073709551615] / Array{Pair{String, Task}, 1}.payload / Memory{Pair{String, Task}}.ref.mem",
+    32,
+    [
+     "GC roots <-.GC roots-",
+     "Memory{Any} <-.global_roots_list-",
+     "Dagger.LockedObject{Array{Pair{String, Task}, 1}} <-.[18446744073709551615]-",
+     "Array{Pair{String, Task}, 1} <-.payload-",
+     "Memory{Pair{String, Task}} <-.ref.mem-",
+     "Task <-.[18446744073709551615]-",
+     "(stack frame) <-.stack-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "Dagger.Sch.DoTaskSpec <-.local var-",
+     "Dagger.Sch.TaskSpec <-.task-",
+     "Array{Dagger.Argument, 1} <-.data-",
+     "Memory{Dagger.Argument} <-.ref.mem-",
+     "Dagger.Argument <-.[18446744073709551615]-",
+     "CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory} <-.value-"
+    ]
+   ],
+   [
+    "GC roots.GC roots / Memory{Any}.global_roots_list / CUDAExt.[18446744073709551615] / SimpleVector.bindings / Core.Binding.[238]",
+    3,
+    [
+     "GC roots <-.GC roots-",
+     "Memory{Any} <-.global_roots_list-",
+     "CUDAExt <-.[18446744073709551615]-",
+     "SimpleVector <-.bindings-",
+     "Core.Binding <-.[238]-",
+     "Core.BindingPartition <-.partitions-",
+     "Base.Dict{Int64, CUDAExt.DevicePool} <-.restriction-",
+     "Memory{CUDAExt.DevicePool} <-.vals-",
+     "Base.Channel{CUDAExt.PoolWorker} <-.[18446744073709551615]-",
+     "Array{CUDAExt.PoolWorker, 1} <-.data-",
+     "Memory{CUDAExt.PoolWorker} <-.ref.mem-",
+     "Base.Channel{CUDAExt.PoolWork} <-.[18446744073709551615]-",
+     "Base.IntrusiveLinkedList{Task} <-.cond_take.waitq-",
+     "Task <-.head-",
+     "(stack frame) <-.stack-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "Tuple{Char, Char, Float64, CUDACore.CuArray{Float64, 2, CUDACore.Devic <-.local var-",
+     "CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory} <-.[5]-"
+    ]
+   ],
+   [
+    "GC roots.GC roots / UnionAll.anytuple_type_type / Core.TypeMapEntry.[139] / Tuple{typeof(Dagger._mp_accumulate!), CUDACor.sig / SimpleVector.parameters",
+    1,
+    [
+     "GC roots <-.GC roots-",
+     "UnionAll <-.anytuple_type_type-",
+     "Core.TypeMapEntry <-.[139]-",
+     "Tuple{typeof(Dagger._mp_accumulate!), CUDACore.CuArray{Float64, 2, CUD <-.sig-",
+     "SimpleVector <-.parameters-",
+     "CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory} <-.[1]-"
+    ]
+   ]
+  ]
+ },
+ "CUDACore.CuArray{Float16, 2, CUDACore.DeviceMemory}": {
+  "n": 2,
+  "groups": [
+   [
+    "GC roots.GC roots / UnionAll.anytuple_type_type / Core.TypeMapEntry.[250] / Tuple{typeof(Dagger.aliasing), CUDACore.CuArr.sig / SimpleVector.parameters",
+    1,
+    [
+     "GC roots <-.GC roots-",
+     "UnionAll <-.anytuple_type_type-",
+     "Core.TypeMapEntry <-.[250]-",
+     "Tuple{typeof(Dagger.aliasing), CUDACore.CuArray{Float16, 2, CUDACore.D <-.sig-",
+     "SimpleVector <-.parameters-",
+     "CUDACore.CuArray{Float16, 2, CUDACore.DeviceMemory} <-.[1]-"
+    ]
+   ],
+   [
+    "GC roots.GC roots / Main.main_module / Dagger.[2] / SimpleVector.bindings / Core.Binding.[4611]",
+    1,
+    [
+     "GC roots <-.GC roots-",
+     "Main <-.main_module-",
+     "Dagger <-.[2]-",
+     "SimpleVector <-.bindings-",
+     "Core.Binding <-.[4611]-",
+     "Core.BindingPartition <-.partitions-",
+     "Base.Dict{Dagger._MPPoolKey, Array{Any, 1}} <-.restriction-",
+     "Memory{Array{Any, 1}} <-.vals-",
+     "Array{Any, 1} <-.[18446744073709551615]-",
+     "Memory{Any} <-.ref.mem-",
+     "CUDACore.CuArray{Float16, 2, CUDACore.DeviceMemory} <-.[18446744073709551615]-"
+    ]
+   ]
+  ]
+ },
+ "CUDACore.CuArray{Core.BFloat16, 2, CUDACore.DeviceMemory}": {
+  "n": 1,
+  "groups": [
+   [
+    "GC roots.GC roots / UnionAll.anytuple_type_type / Core.TypeMapEntry.[1] / Tuple{typeof(Base.size), CUDACore.CuArray{Cor.sig / SimpleVector.parameters",
+    1,
+    [
+     "GC roots <-.GC roots-",
+     "UnionAll <-.anytuple_type_type-",
+     "Core.TypeMapEntry <-.[1]-",
+     "Tuple{typeof(Base.size), CUDACore.CuArray{Core.BFloat16, 2, CUDACore.D <-.sig-",
+     "SimpleVector <-.parameters-",
+     "CUDACore.CuArray{Core.BFloat16, 2, CUDACore.DeviceMemory} <-.[1]-"
+    ]
+   ]
+  ]
+ }
+}

@@ -1,0 +1,117 @@
+{
+ "_tasks": [
+  [
+   "Core.TypeMapEntry",
+   "-",
+   1,
+   1
+  ],
+  [
+   "Base.Channel{CUDAExt.PoolWorker}",
+   "Tuple{Char, Char, Float64, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}, Float64, CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory}, typeof(DataType)}",
+   1,
+   1
+  ],
+  [
+   "Base.Channel{CUDAExt.PoolWorker}",
+   "Tuple{Char, Char, Char, Char, Float64, CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float64, 2, CUDACore.DeviceMemory}, CUDACore.CuArray{Float32, 2, CUDACore.DeviceMemory}}",
+   2,
+   1
+  ],
+  [
+   "Dagger.LockedObject{Array{Pair{String, Task}, 1}}",
+   "Dagger.Sch.FireTaskSpec",
+   14,
+   12
+  ],
+  [
+   "Dagger.LockedObject{Array{Pair{String, Task}, 1}}",
+   "Dagger.Sch.DoTaskSpec",
+   4,
+   2
+  ]
+ ],
+ "Dagger.Sch.DoTaskSpec": {
+  "n": 99,
+  "groups": [
+   [
+    "GC roots.GC roots / Memory{Any}.global_roots_list / Dagger.LockedObject{Array{Pair{String, Task},.[18446744073709551615] / Array{Pair{String, Task}, 1}.payload / Memory{Pair{String, Task}}.ref.mem",
+    97,
+    [
+     "GC roots <-.GC roots-",
+     "Memory{Any} <-.global_roots_list-",
+     "Dagger.LockedObject{Array{Pair{String, Task}, 1}} <-.[18446744073709551615]-",
+     "Array{Pair{String, Task}, 1} <-.payload-",
+     "Memory{Pair{String, Task}} <-.ref.mem-",
+     "Task <-.[18446744073709551615]-",
+     "(stack frame) <-.stack-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "Dagger.Sch.DoTaskSpec <-.local var-"
+    ]
+   ],
+   [
+    "GC roots.GC roots / Core.MethodTable.global_method_table / Core.TypeMapLevel.defs / Memory{Any}.arg1 / Core.TypeName.[18446744073709551615]",
+    1,
+    [
+     "GC roots <-.GC roots-",
+     "Core.MethodTable <-.global_method_table-",
+     "Core.TypeMapLevel <-.defs-",
+     "Memory{Any} <-.arg1-",
+     "Core.TypeName <-.[18446744073709551615]-",
+     "Dagger.Sch.DoTaskSpec <-.wrapper-"
+    ]
+   ],
+   [
+    "Task.current task / (stack frame).stack / (stack frame).next frame / (stack frame).next frame / (stack frame).next frame",
+    1,
+    [
+     "Task <-.current task-",
+     "(stack frame) <-.stack-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "Dagger.Sch.DoTaskSpec <-.local var-"
+    ]
+   ]
+  ]
+ },
+ "Dagger.Sch.FireTaskSpec": {
+  "n": 105,
+  "groups": [
+   [
+    "GC roots.GC roots / Memory{Any}.global_roots_list / Dagger.LockedObject{Array{Pair{String, Task},.[18446744073709551615] / Array{Pair{String, Task}, 1}.payload / Memory{Pair{String, Task}}.ref.mem",
+    104,
+    [
+     "GC roots <-.GC roots-",
+     "Memory{Any} <-.global_roots_list-",
+     "Dagger.LockedObject{Array{Pair{String, Task}, 1}} <-.[18446744073709551615]-",
+     "Array{Pair{String, Task}, 1} <-.payload-",
+     "Memory{Pair{String, Task}} <-.ref.mem-",
+     "Task <-.[18446744073709551615]-",
+     "(stack frame) <-.stack-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "(stack frame) <-.next frame-",
+     "Dagger.Sch.FireTaskSpec <-.local var-"
+    ]
+   ],
+   [
+    "GC roots.GC roots / Core.MethodTable.global_method_table / Core.TypeMapLevel.defs / Memory{Any}.arg1 / Core.TypeName.[18446744073709551615]",
+    1,
+    [
+     "GC roots <-.GC roots-",
+     "Core.MethodTable <-.global_method_table-",
+     "Core.TypeMapLevel <-.defs-",
+     "Memory{Any} <-.arg1-",
+     "Core.TypeName <-.[18446744073709551615]-",
+     "Dagger.Sch.FireTaskSpec <-.wrapper-"
+    ]
+   ]
+  ]
+ }
+}
