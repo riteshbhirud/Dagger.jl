@@ -719,7 +719,8 @@ end
 # task before it rethrows, so nothing can still write them, and leaving them
 # out would leak them for the life of the process. A region the caller made
 # asynchronous (`DATADEPS_SYNC`) may still have tasks in flight when it
-# throws; there they stay out of the pool, as before.
+# throws; there they stay out of the pool, and `_mp_pool_balanced` then
+# reports a leak that names the original error.
 function _mp_with_shadows(f, chunks)
     ok = false
     try
@@ -750,6 +751,7 @@ function trsm_demote!(side, uplo, transA, diag, alpha, A, B, S)
 end
 function trsm_demote_recheck!(side, uplo, transA, diag, alpha, A, B, sel, bounds, maxes, s1, s2, s3)
     move(task_processor(), BLAS.trsm!)(side, uplo, transA, diag, alpha, A, B)
+    _mp_note_write!(B)
     return mp_demote_recheck!(sel, B, bounds, maxes, s1, s2, s3)
 end
 
@@ -780,9 +782,10 @@ Float32-accumulated 16-bit products, BFloat16 × Float16 at Float16, and a
 Float64 × lower pair in Float64 on a promoted copy of the lower input.
 
 The default `lattice` depends on where the tiles live. It is Float64,
-BFloat16, Float16 on A100/H100-class GPUs, where FP64 runs on tensor cores
-and Float32 tiles would be slower than Float64 ones. Elsewhere it is
-Float64, Float32, Float16. TF32 is available as `Dagger.TF32` but is never in
+BFloat16, Float16 on CUDA devices of compute capability exactly 8.0 or 9.0
+(A100, H100) when `Core.BFloat16` exists, where FP64 runs on tensor cores and
+Float32 tiles would be slower than Float64 ones. Elsewhere, including other
+CUDA capabilities, it is Float64, Float32, Float16. TF32 is available as `Dagger.TF32` but is never in
 a default lattice.
 
 `criterion=:storage` (the default) is the offline rule of `precision_map`,
@@ -1167,7 +1170,7 @@ end
 
 """
     cholesky_mp_static!(A::DArray{Float64,2}; accuracy, lattice=Dagger._mp_default_lattice(A))
-        -> (C::Cholesky, pmap::Matrix{DataType})
+        -> (C::Cholesky, pmap::Matrix{DataType}, (; promotions=0, runtime_map=pmap))
 
 Baseline for [`cholesky_mp!`](@ref): the static, offline layout used by tile
 mixed-precision Cholesky codes (e.g. the KAUST/PaRSEC geostatistics work).

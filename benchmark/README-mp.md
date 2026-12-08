@@ -143,7 +143,7 @@ sbatch -p <partition> --gpus=1 --cpus-per-task=16 --mem=64G \
 ```
 
 **This has not been run on AMD hardware.** Expect three differences from the CUDA path:
-- **No tensor-core path yet.** ROCExt has no mixed-precision kernels, so the generic ones run on `ROCArray`s. 16-bit products are computed as Float32 rocBLAS GEMMs, since there is no `gemm_ex` mapping yet, and `trsm` goes through AMDGPU's triangular `rdiv!`. The same generic device path was checked on CUDA arrays (`invoke`d past the CUDA methods) against the CPU kernels.
+- **ROCm kernels.** ROCExt defines `mp_gemm!` and `mp_syrk!` for 16-bit tiles: `rocblas_gemm_ex_64` with 16-bit inputs and Float32 output (`ext/ROCExt.jl`). Other types run the generic methods, and `trsm` goes through AMDGPU's triangular `rdiv!`. ROCm has no kernel table, pool watermark, retained-copy budget or default-lattice method of its own, so the pool frees each released buffer at once and `shadow_cache` retains nothing. The same generic device path was checked on CUDA arrays (`invoke`d past the CUDA methods) against the CPU kernels.
 - **The default lattice is `f64,f32,f16`.** Add BF16 with `DAGGER_MP_LATTICE=f64,f32,bf16,f16`. TF32 is NVIDIA-only.
 - **`DAGGER_CUDA_TASK_POOL` has no ROCm counterpart.** `ROCExt.execute!` also runs each task on a fresh Julia task, so library handle churn may cost time there too.
 

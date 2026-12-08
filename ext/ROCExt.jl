@@ -1175,6 +1175,7 @@ function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
     if Th <: _MP_16BIT
         Ah = Dagger._mp_convert(Th, A)
         Bh = Dagger._mp_convert(Th, B)
+        # P is allocated per call, outside the mixed-precision pool
         P = AMDGPU.ROCMatrix{Float32}(undef, size(A, transA == 'N' ? 1 : 2),
                                       size(B, transB == 'N' ? 2 : 1))
         _mp_gemm_ex!(transA, transB, Ah, Bh, P)
@@ -1188,7 +1189,7 @@ function Dagger.mp_syrk!(uplo::Char, trans::Char, alpha, A::AMDGPU.ROCMatrix{TA}
                          C::AMDGPU.ROCMatrix{Float64}, tf32::Bool=false) where TA
     if TA <: _MP_16BIT
         n = size(A, trans == 'N' ? 1 : 2)
-        P = AMDGPU.ROCMatrix{Float32}(undef, n, n)
+        P = AMDGPU.ROCMatrix{Float32}(undef, n, n)   # per call, outside the pool
         # rocBLAS has no 16-bit syrk; the other triangle of the product is unused
         _mp_gemm_ex!(trans, trans == 'N' ? 'T' : 'N', A, A, P)
         return Dagger._mp_tri_update!(C, P, Float64(alpha), Float64(beta), uplo)

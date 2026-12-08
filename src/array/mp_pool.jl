@@ -5,8 +5,9 @@
 # type, shape). `mp_acquire` hands out a free buffer of that key or allocates
 # one; `mp_release!` returns it. Free buffers are held for reuse only while
 # the pool's idle bytes in a memory space stay below a watermark derived from
-# that space's free memory (`_mp_pool_watermark`); above it, the oldest free
-# buffers are released for real (`_mp_cache_free!`: on a GPU, a free ordered
+# that space's free memory (`_mp_pool_watermark`); above it, free buffers of
+# that space are released for real, taking the free lists in `Dict` order and
+# each list's oldest buffer first (`_mp_cache_free!`: on a GPU, a free ordered
 # after the kernels already queued on Dagger's stream for the device). When a
 # `cholesky_mp!` or `gemm_mp!` call returns, every free buffer is released and
 # the pool must have no buffer of that call left in use (`_mp_pool_balanced`).
@@ -120,7 +121,8 @@ end
 
 Return a buffer obtained from `mp_acquire`. It is kept for reuse unless the
 pool's idle bytes in its memory space would exceed the watermark, in which
-case the oldest free buffers of that space are freed.
+case free buffers of that space are freed until it is below: the free lists
+in `Dict` iteration order, and each list's oldest buffer first.
 """
 function mp_release!(buf)
     freed = Any[]
@@ -134,7 +136,8 @@ function mp_release!(buf)
         _MP_POOL_INUSE_BYTES[] -= nb
         push!(get!(Vector{Any}, _MP_POOL_FREE, key), buf)
         _MP_POOL_IDLE[key.space] = get(_MP_POOL_IDLE, key.space, 0) + nb
-        # Shrink: release the oldest free buffers of this space above the watermark
+        # Shrink: release free buffers of this space while above the watermark
+        # (free lists in Dict order, each list's oldest buffer first)
         wm = _mp_pool_watermark_for(buf)
         while _MP_POOL_IDLE[key.space] > wm
             victim = nothing
@@ -191,9 +194,8 @@ _mp_pool_ninuse() = @lock _MP_POOL_LOCK length(_MP_POOL_INUSE)
 # buffer acquired during the call has been released, on every process. Taken
 # as the in-use count per process before and after the call, so it assumes no
 # other mixed-precision call runs concurrently on those processes (Dagger runs
-# one at a time from one driver; the tests do). Not checked when the call
-# throws: then a region failed and its shadows are deliberately not returned
-# (`_mp_release_shadows!`).
+# one at a time from one driver; the tests do). Also run when the call
+# throws (see `_mp_pool_balanced`).
 _mp_pool_ninuse_everywhere() =
     Dict(p => (p == myid() ? _mp_pool_ninuse() : remotecall_fetch(_mp_pool_ninuse, p)) for p in procs())
 function _mp_pool_assert_balanced(before::Dict{Int,Int})
@@ -211,7 +213,10 @@ end
 # Run `f()` (one `cholesky_mp!` or `gemm_mp!` call), then empty the pool's free
 # buffers on every process and check the pool is balanced, also when `f`
 # throws (a non-SPD input): there a leak is reported with the original error
-# named, and otherwise the original error is rethrown.
+# named, and otherwise the original error is rethrown. A region the caller
+# made asynchronous (`DATADEPS_SYNC[] == false`) keeps its shadows in use when
+# it throws (`_mp_with_shadows`), so such a call reports a pool leak naming
+# the original error instead of rethrowing it.
 #
 # Free buffers are reused within a call. They are not kept across calls: the
 # free set would otherwise grow to the most buffers any call ever had in

@@ -1347,6 +1347,7 @@ function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
         # The compute type is explicit (`_mp_gemm_explicit!`).
         m = size(A, transA == 'N' ? 1 : 2)
         n = size(B, transB == 'N' ? 2 : 1)
+        # P is allocated per call, outside the mixed-precision pool
         P = CUDA.CuMatrix{Float32}(undef, m, n)
         _mp_gemm_explicit!(transA, transB, Ah, Bh, P, tf32 && Th === Float32)
         Dagger._mp_accumulate!(C, alpha, P, beta)
@@ -1381,7 +1382,7 @@ function Dagger.mp_syrk!(uplo::Char, trans::Char, alpha,
         return C
     end
     n = size(A, trans == 'N' ? 1 : 2)
-    P = CUDA.CuMatrix{Float32}(undef, n, n)
+    P = CUDA.CuMatrix{Float32}(undef, n, n)   # per call, outside the pool
     # The full product, through `_mp_gemm_explicit!` for an explicit compute
     # type (cuBLAS has no 16-bit syrk, and cublasSsyrk takes the handle's math
     # mode); only the `uplo` triangle is used
