@@ -1,0 +1,4 @@
+0w exit=0
+mixed-precision test matrix, 0 workers | 1304       2   1306  4m38.4s
+2w exit=0
+mixed-precision test matrix, 2 workers | 1327   1327  6m47.5s

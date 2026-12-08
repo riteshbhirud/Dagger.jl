@@ -394,6 +394,10 @@ end
 # read at.
 const MP_READ_LOG = Ref{Union{Nothing,Vector{Tuple{Symbol,Int,Int,DataType}}}}(nothing)
 _mp_note_read(tag, i, j, T) = (log = MP_READ_LOG[]; log === nothing || push!(log, (tag, i, j, T)); nothing)
+# Test hook: when set to a Dict, the recheck path records each rechecked tile
+# `(m, k)` as `(; orig, shadows, types, chosen)`: its Float64 tile, candidate
+# shadows and their types, and the index it chose (0 = the Float64 tile).
+const MP_RECHECK_LOG = Ref{Union{Nothing,Dict{Tuple{Int,Int},Any}}}(nothing)
 
 # Default lattice for tiles on `proc`. GPUs whose FP64 runs on tensor cores
 # (A100, H100) override this without Float32 (see CUDAExt): there Float32
@@ -803,9 +807,19 @@ the criterion on the factored tile `L_mk`, after its `trsm`. Since `L` scales
 like `sqrt(A)`, the check uses `||L||_F = sqrt(tr(A))` in place of
 `||A||_F`: `||L_mk||_F < accuracy * ||L||_F / (NT * eps(T))`. It then stores
 the tile in the lowest-precision type, from the planned one upward, that
-passes. If none passes, it stores nothing, and consumers read the Float64
-original. Each demoted tile then holds one preallocated shadow per candidate
-type, and consumers choose between them when they run.
+passes. If none passes, it stores nothing, and the tile is read as its
+Float64 original. Each demoted tile has one preallocated shadow per candidate
+type, on the tile's memory space, and the trsm/recheck task runs there.
+
+What moves under the recheck (and `criterion=:product`): the factorization
+runs as one Datadeps region per panel, and the driver reads panel `k`'s
+choices between region `k` and region `k+1`, which holds the updates that
+read panel `k`. Each update's arguments are its `InOut` target and, for each
+input, only the version its recheck chose. So between memory spaces, a
+rechecked tile moves only as that version: the chosen shadow, at its type's
+size, or the Float64 tile when the recheck kept it in Float64. The unchosen
+shadows are never arguments of a consumer and never leave the tile's memory
+space. The price is one region barrier per panel.
 
 `cast_before_transfer=true` (the default) names the behavior of step 3: tiles
 are cast where they are produced, before they move. `false`, which used to
@@ -823,6 +837,9 @@ performed, avoided, and redone after a write, on each process.
 The third return value is `(; promotions, runtime_map)`. `promotions` counts
 tiles whose runtime type differs from `pmap`, and `runtime_map` has the types
 actually used (equal to `pmap` without the recheck).
+
+`criterion=:product` takes the same path as `recheck_on_factor=true`, with
+the `:product` bound in place of the `:storage` one.
 """
 function cholesky_mp!(A::DArray{Float64,2}; accuracy::Float64,
                       lattice=_mp_default_lattice(A),
@@ -1063,51 +1080,79 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
             types(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ? cands[(m, k)][i] : nothing, 3)
             dyn(m, k) = haskey(cands, (m, k))
 
+            # The recheck decides a tile's precision when its trsm runs, and
+            # Datadeps fixes a task's arguments when the task is spawned. So
+            # this path runs one region per panel: region k holds the updates
+            # that read panel k-1, whose choices are known by then, and panel
+            # k's potrf and trsm/recheck tasks; after it, the driver reads panel
+            # k's selectors. Each update names only the version its input's
+            # recheck chose (one candidate shadow, or the Float64 tile when
+            # none passed), so no other version of a rechecked tile is an
+            # argument of any consumer. The trsm/recheck task is scoped to the
+            # tile's memory space, where its shadows are, so the candidates it
+            # does not write are never copied.
+            chosen = Dict{Tuple{Int,Int},Int}()   # (m, k) => candidate index, 0 = Float64 tile
+            function pick(m, k)
+                i = dyn(m, k) ? chosen[(m, k)] : 0
+                return i == 0 ? (Ac[m, k], T) : (shadows[(m, k)][i], cands[(m, k)][i])
+            end
+
             _mp_with_shadows(reduce(vcat, values(shadows); init=Chunk[])) do
-            Dagger.spawn_datadeps() do
-                for k in range(1, mt)
+            for k in 1:(mt + 1)
+                Dagger.spawn_datadeps() do
+                    if k > 1
+                        p = k - 1
+                        for n in range(p+1, nt)
+                            a, pa = pick(n, p)
+                            if pa === T
+                                Dagger.@spawn BLAS.syrk!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]))
+                            else
+                                Dagger.@spawn mp_syrk_task!(uplo, 'N', mzone, In(a), zone, InOut(Ac[n, n]), pa)
+                            end
+                            for m in range(n+1, mt)
+                                a, pa = pick(m, p)
+                                b, pb = pick(n, p)
+                                if pa === T && pb === T
+                                    Dagger.@spawn BLAS.gemm!('N', trans, mzone, In(a), In(b), zone, InOut(Ac[m, n]))
+                                else
+                                    Dagger.@spawn mp_gemm_task!('N', trans, mzone, In(a), In(b), zone,
+                                                                InOut(Ac[m, n]), pa, pb, shadow_cache,
+                                                                _mp_fits16(tile_norms[m, p], tile_norms[n, p]))
+                                end
+                            end
+                        end
+                    end
+                    k <= mt || return
                     Dagger.@spawn potrf_checked!(uplo, InOut(Ac[k, k]), Out(info), (k-1)*min_bs)
                     for m in range(k+1, mt)
                         if dyn(m, k)
                             s1, s2, s3 = slot(m, k, 1), slot(m, k, 2), slot(m, k, 3)
-                            Dagger.@spawn trsm_demote_recheck!('R', uplo, trans, 'N', zone, In(Ac[k, k]),
-                                                               InOut(Ac[m, k]), Out(sels[(m, k)]),
-                                                               bounds(m, k), maxes(m, k),
-                                                               Out(s1), Out(s2), Out(s3))
+                            Dagger.@spawn scope=_mp_source_scope(chunk_of(Ac[m, k]).processor) trsm_demote_recheck!(
+                                'R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]), Out(sels[(m, k)]),
+                                bounds(m, k), maxes(m, k), Out(s1), Out(s2), Out(s3))
                         else
                             Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]))
                         end
                     end
-                    for n in range(k+1, nt)
-                        if dyn(n, k)
-                            Dagger.@spawn mp_syrk_recheck!(uplo, 'N', mzone, zone, InOut(Ac[n, n]), types(n, k),
-                                                           In(Ac[n, k]), In(sels[(n, k)]),
-                                                           In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)))
-                        else
-                            Dagger.@spawn BLAS.syrk!(uplo, 'N', mzone, In(Ac[n, k]), zone, InOut(Ac[n, n]))
-                        end
-                        for m in range(n+1, mt)
-                            if dyn(m, k) && dyn(n, k)
-                                Dagger.@spawn mp_gemm_recheck!('N', trans, mzone, zone, InOut(Ac[m, n]),
-                                    types(m, k), In(Ac[m, k]), In(sels[(m, k)]), In(slot(m, k, 1)), In(slot(m, k, 2)), In(slot(m, k, 3)),
-                                    types(n, k), In(Ac[n, k]), In(sels[(n, k)]), In(slot(n, k, 1)), In(slot(n, k, 2)), In(slot(n, k, 3)),
-                                    shadow_cache, _mp_fits16(tile_norms[m, k], tile_norms[n, k]))
-                            else
-                                # A Float64-planned input: the other one is read
-                                # from its original too (cast-up)
-                                Dagger.@spawn BLAS.gemm!('N', trans, mzone, In(Ac[m, k]), In(Ac[n, k]), zone, InOut(Ac[m, n]))
-                            end
-                        end
+                end
+                if k <= mt
+                    for m in range(k+1, mt)
+                        dyn(m, k) && (chosen[(m, k)] = _mp_sel(fetch(sels[(m, k)])))
                     end
                 end
             end
             end   # _mp_with_shadows
 
             runtime_map = copy(pmap)
-            for ((m, k), sel) in sels
-                i = _mp_sel(fetch(sel))
+            for ((m, k), i) in chosen
                 runtime_map[m, k] = i == 0 ? T : cands[(m, k)][i]
                 runtime_map[m, k] === pmap[m, k] || (promotions += 1)
+            end
+            log = MP_RECHECK_LOG[]
+            if log !== nothing
+                for ((m, k), i) in chosen
+                    log[(m, k)] = (; orig=Ac[m, k], shadows=shadows[(m, k)], types=cands[(m, k)], chosen=i)
+                end
             end
         end
     catch err

@@ -186,6 +186,70 @@ end
         end
     end
 
+    # With the recheck, each consumer names only the version its input's
+    # recheck chose, so nothing else of a rechecked tile moves. Checked on the
+    # first panel's tiles, which are written only by their own trsm (scoped to
+    # the tile's memory space): every copy of one of their versions between
+    # memory spaces is a consumer's read. It must be of the chosen version,
+    # and its size that version's.
+    @testset "recheck: only the chosen version of a tile moves" begin
+        if nprocs() < 3
+            @test_skip "Needs 2 worker processes"
+        else
+            handle(x) = (x isa Dagger.DTask && (x = fetch(x; raw=true)); x isa Dagger.ChunkView && (x = x.chunk); x isa Dagger.Chunk ? x.handle : x)
+            # Tiles and tasks on the two workers only, so tiles live in two
+            # memory spaces and updates read tiles from the other one
+            wscope = Dagger.UnionScope(map(w -> Dagger.scope(worker=w), workers()[1:2])...)
+            DW = Dagger.with_options(() -> distribute(A, Blocks(bs, bs)); scope=wscope)
+            @test length(unique(Dagger.root_worker_id(handle(c)) for c in DW.chunks)) == 2
+            log = Dict{Tuple{Int,Int},Any}()
+            Dagger.MP_RECHECK_LOG[] = log
+            Dagger.enable_logging!(; all_task_deps=false, tasknames=false, timeline=true)
+            local C, pmap, st, logs
+            try
+                C, pmap, st = Dagger.with_options(; scope=wscope) do
+                    Dagger.cholesky_mp!(DW; accuracy=1e-4, recheck_on_factor=true)
+                end
+            finally
+                Dagger.MP_RECHECK_LOG[] = nothing
+                logs = Dagger.fetch_logs!()
+                Dagger.disable_logging!()
+            end
+            # version handle => (tile, candidate index (0 = Float64 tile), element type)
+            versions = Dict{Any,Tuple{Tuple{Int,Int},Int,DataType}}()
+            for ((m, k), r) in log
+                k == 1 || continue
+                versions[handle(r.orig)] = ((m, k), 0, Float64)
+                for (i, (s, T)) in enumerate(zip(r.shadows, r.types))
+                    versions[handle(s)] = ((m, k), i, Dagger._mp_storage(T))
+                end
+            end
+            @test !isempty(versions)
+            moved = Tuple{Tuple{Int,Int},Int,Int,Int}[]   # (tile, index, bytes, elements)
+            for (_, wl) in logs, i in eachindex(wl[:core])
+                e = wl[:core][i]
+                (e.category === :datadeps_copy && e.kind === :finish) || continue
+                p = wl[:timeline][i]
+                (p isa NamedTuple && haskey(p, :arg_w)) || continue
+                p.from_space == p.to_space && continue
+                v = get(versions, handle(p.arg_w.arg), nothing)
+                v === nothing && continue
+                T = eltype(Dagger.chunktype(p.from_arg))
+                nel = p.from_arg isa Dagger.ChunkView ? prod(length, p.from_arg.slices) : prod(size(p.from_arg.domain))
+                push!(moved, (v[1], v[2], nel * sizeof(T), nel))
+            end
+            # The check observes something: some first-panel version crossed memory spaces
+            @test !isempty(moved)
+            for (mk, idx, nb, nel) in moved
+                @test idx == log[mk].chosen
+                chosenT = log[mk].chosen == 0 ? Float64 : Dagger._mp_storage(log[mk].types[log[mk].chosen])
+                @test nb == nel * sizeof(chosenT)
+            end
+            L = host_L(C)
+            @test norm(A - L * L') / norm(A) <= 1e-4
+        end
+    end
+
     @testset "recheck_on_factor, accuracy $acc" for acc in (1e-4, 1e-6, 1e-8)
         C0, p0, s0 = Dagger.cholesky_mp!(copy(DA); accuracy=acc)
         @test s0.promotions == 0 && s0.runtime_map == p0
