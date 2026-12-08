@@ -113,6 +113,34 @@ end
         @test Dagger.mp_pool_stats().ninuse == inuse_before
         @test all(iszero, values(Dagger.mp_pool_stats().idle))
     end
+    # Float32 products use an explicit compute type: a task left in FAST_MATH
+    # with TF32 precision gets the same bits as one in the default math mode.
+    # (TF32 tiles, tf32=true, still use TF32: the check can see a change.)
+    @testset "Float32 products ignore the task's math mode" begin
+        A32 = CUDA.CuArray(rand(MersenneTwister(7), Float32, 256, 128))
+        B32 = CUDA.CuArray(rand(MersenneTwister(8), Float32, 192, 128))
+        function prods(mode, prec, tf32)
+            m0, p0 = CUDA.math_mode(), CUDA.math_precision()
+            CUDA.math_mode!(mode; precision=prec)
+            try
+                C = CUDA.zeros(Float64, 256, 192)
+                S = CUDA.zeros(Float64, 256, 256)
+                Dagger.mp_gemm!('N', 'T', -1.0, A32, B32, 1.0, C, tf32)
+                Dagger.mp_syrk!('L', 'N', -1.0, A32, 1.0, S, tf32)
+                CUDA.synchronize()
+                return Array(C), tril(Array(S))
+            finally
+                CUDA.math_mode!(m0; precision=p0)
+            end
+        end
+        C0, S0 = prods(CUDA.DEFAULT_MATH, :TensorFloat32, false)
+        C1, S1 = prods(CUDA.FAST_MATH, :TensorFloat32, false)
+        @test C1 == C0
+        @test S1 == S0
+        Ct, St = prods(CUDA.DEFAULT_MATH, :TensorFloat32, true)
+        @test Ct != C0
+        @test St != S0
+    end
     @testset "16-bit device kernels" begin
         for T16 in (Float16, MP_BF16...)
             A = CUDA.CuArray(rand(Float32, 64, 32))

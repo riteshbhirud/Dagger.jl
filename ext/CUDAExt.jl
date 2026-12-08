@@ -1302,6 +1302,31 @@ function Dagger._mp_cache_free!(Y::CuArray)
     return nothing
 end
 
+# `P = op(A) * op(B)` (Float32 `P`) through cublasGemmEx with an explicit
+# compute type. cuBLAS.jl's gemmEx!, gemm! and syrk! take the compute type
+# from the calling task's math mode and precision (`gemmExComputeType`, and
+# the handle's math mode), so a task left in FAST_MATH with a reduced
+# precision would change a Float32 tile's product. Float32 tiles use
+# CUBLAS_COMPUTE_32F_PEDANTIC, which cuBLAS applies whatever the handle's math
+# mode; TF32 tiles CUBLAS_COMPUTE_32F_FAST_TF32; 16-bit tiles CUBLAS_COMPUTE_32F
+# (16-bit inputs, Float32 accumulation).
+function _mp_gemm_explicit!(transA::Char, transB::Char, A::CUDA.StridedCuMatrix{T},
+                            B::CUDA.StridedCuMatrix{T}, P::CUDA.StridedCuMatrix{Float32},
+                            tf32::Bool) where T
+    m = size(A, transA == 'N' ? 1 : 2)
+    k = size(A, transA == 'N' ? 2 : 1)
+    n = size(B, transB == 'N' ? 2 : 1)
+    (size(P) == (m, n) && size(B, transB == 'N' ? 1 : 2) == k) ||
+        throw(DimensionMismatch("A $(size(A)), B $(size(B)), P $(size(P))"))
+    compute = T === Float32 ? (tf32 ? CUBLAS.CUBLAS_COMPUTE_32F_FAST_TF32 : CUBLAS.CUBLAS_COMPUTE_32F_PEDANTIC) :
+                              CUBLAS.CUBLAS_COMPUTE_32F
+    CUBLAS.cublasGemmEx(CUBLAS.handle(), transA, transB, m, n, k, CUDA.CuRef{Float32}(1f0),
+                        A, T, max(1, stride(A, 2)), B, T, max(1, stride(B, 2)),
+                        CUDA.CuRef{Float32}(0f0), P, Float32, max(1, stride(P, 2)),
+                        compute, CUBLAS.CUBLAS_GEMM_DEFAULT)
+    return P
+end
+
 function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
                          A::CUDA.StridedCuMatrix{TA}, B::CUDA.StridedCuMatrix{TB},
                          beta, C::CUDA.StridedCuMatrix{TC}, tf32::Bool=false) where {TA,TB,TC}
@@ -1317,14 +1342,13 @@ function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
             Dagger._mp_accumulate!(C, alpha, P, beta)
         end
     else
-        # 16-bit inputs: tensor-core gemmEx with Float32 accumulation.
-        # Float32 inputs: single precision, TF32 tensor cores if requested.
+        # 16-bit inputs: tensor-core GEMM with Float32 accumulation.
+        # Float32 inputs: single precision, TF32 tensor cores for TF32 tiles.
+        # The compute type is explicit (`_mp_gemm_explicit!`).
         m = size(A, transA == 'N' ? 1 : 2)
         n = size(B, transB == 'N' ? 2 : 1)
         P = CUDA.CuMatrix{Float32}(undef, m, n)
-        _mp_with_tf32(tf32 && Th === Float32) do
-            CUBLAS.gemmEx!(transA, transB, 1f0, Ah, Bh, 0f0, P)
-        end
+        _mp_gemm_explicit!(transA, transB, Ah, Bh, P, tf32 && Th === Float32)
         Dagger._mp_accumulate!(C, alpha, P, beta)
     end
     return C
@@ -1358,15 +1382,11 @@ function Dagger.mp_syrk!(uplo::Char, trans::Char, alpha,
     end
     n = size(A, trans == 'N' ? 1 : 2)
     P = CUDA.CuMatrix{Float32}(undef, n, n)
-    if TA <: _MP_16BIT
-        # cuBLAS has no 16-bit syrk; the gemmEx product's other triangle is unused
-        CUBLAS.gemmEx!(trans, trans == 'N' ? 'T' : 'N', 1f0, A, A, 0f0, P)
-    else
-        A32 = TA === Float32 ? A : Float32.(A)
-        _mp_with_tf32(tf32) do
-            CUBLAS.syrk!(uplo, trans, 1f0, A32, 0f0, P)
-        end
-    end
+    # The full product, through `_mp_gemm_explicit!` for an explicit compute
+    # type (cuBLAS has no 16-bit syrk, and cublasSsyrk takes the handle's math
+    # mode); only the `uplo` triangle is used
+    Ac = TA <: _MP_16BIT || TA === Float32 ? A : Float32.(A)
+    _mp_gemm_explicit!(trans, trans == 'N' ? 'T' : 'N', Ac, Ac, P, tf32 && eltype(Ac) === Float32)
     return Dagger._mp_tri_update!(C, P, Float64(alpha), Float64(beta), uplo)
 end
 
