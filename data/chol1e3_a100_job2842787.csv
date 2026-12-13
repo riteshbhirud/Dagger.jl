@@ -1,0 +1,9 @@
+# date=2026-12-08T03:05:57.776 host=gpu017 gpu=NVIDIA A100-SXM4-80GB driver=13.5.0 runtime=13.4.0 cuBLAS=13.8.0
+# julia=1.12.6 threads=16 CUDA.jl=6.4.2 dagger_commit=2e98b199 DAGGER_CUDA_TASK_POOL=1
+# pass=f64+bf16+f16 lattice=Float64/BFloat16/Float16 reps=3 (median; warmup excluded); hist_lower counts lower-triangle tiles per lattice entry
+# floor = same kernels and precision map in a plain CUDA.jl loop, no Dagger (benchmark/mp_floor_lib.jl)
+pass,n,tile,accuracy,variant,median_s,min_s,max_s,floor_s,floor_over_wall,tasks,overhead_us_per_task,conversions,residual,residual_over_accuracy,hist_lower,status
+f64+bf16+f16,32768,4096,any,f64,0.751309,0.731329,0.761922,0.696779,0.927,123,443.3,0,1.559e-15,,,ok
+f64+bf16+f16,32768,4096,0.001,mp_f64,0.731721,0.727907,0.737301,,,124,,0,1.559e-15,1.559e-12,36/0/0,ok
+f64+bf16+f16,32768,4096,0.001,mp,0.457826,0.450660,0.465768,0.422122,0.922,124,287.9,21,6.454e-06,6.454e-03,15/21/0,ok
+f64+bf16+f16,32768,4096,0.001,mp_product,0.501026,0.468878,0.513378,0.423962,0.846,132,583.8,15,6.179e-07,6.179e-04,15/15/6,ok
