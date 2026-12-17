@@ -1,8 +1,46 @@
+# One task per processor rather than per tile. Tiles owned by `OSProc` (e.g. of a
+# view) get unscoped tasks, since an `ExactScope` of it has nothing to run on.
+function _tile_norms_sq(A::DArray{T,N}) where {T,N}
+    chunks = map(c -> c isa DTask ? fetch(c; raw=true) : c, A.chunks)
+    groups = Dict{Processor,Vector{Int}}()
+    tasks = Pair{Vector{Int},DTask}[]
+    for i in eachindex(chunks)
+        c = chunks[i]
+        if c isa Chunk && !(c.processor isa OSProc)
+            push!(get!(Vector{Int}, groups, c.processor), i)
+        else
+            push!(tasks, [i] => spawn(_tiles_norm_sq, c))
+        end
+    end
+    for (proc, idx) in groups
+        push!(tasks, idx => spawn(_tiles_norm_sq, Options(; scope=ExactScope(proc)), chunks[idx]...))
+    end
+    sq = Array{real(T),N}(undef, size(chunks))
+    for (idx, t) in tasks
+        sq[idx] = fetch(t)::Vector{real(T)}
+    end
+    return sq
+end
+# Reducing with `dims` keeps results on the device, so a GPU task syncs only once
+function _tiles_norm_sq(tiles...)
+    parts = [vec(mapreduce(LinearAlgebra.norm_sqr, +, t; dims=ntuple(identity, ndims(t)))) for t in tiles]
+    return Vector{real(eltype(first(tiles)))}(collect(reduce(vcat, parts)))
+end
 function LinearAlgebra.norm2(A::DArray{T,N}) where {T,N}
-    Ac = A.chunks
-    norms = [Dagger.@spawn mapreduce(LinearAlgebra.norm_sqr, +, chunk) for chunk in Ac]::Array{DTask,N}
     zeroRT = zero(real(T))
-    return sqrt(sum(map(norm->fetch(norm)::real(T), norms); init=zeroRT))
+    return sqrt(sum(_tile_norms_sq(A); init=zeroRT))
+end
+
+"""
+    tile_frobenius_norms(A::DArray) -> (global_norm, tile_norms)
+
+Return the Frobenius norm of `A` together with the Frobenius norm of each of its
+tiles, as an array shaped like `A.chunks` (a `Matrix` for a 2-D `A`). Both come
+from the same per-tile reductions, so `global_norm == norm(A)` exactly.
+"""
+function tile_frobenius_norms(A::DArray{T,N}) where {T,N}
+    sq = _tile_norms_sq(A)
+    return sqrt(sum(sq; init=zero(real(T)))), sqrt.(sq)
 end
 
 function _diag_chunk!(Bpart, Brange, Apart, row, col)
