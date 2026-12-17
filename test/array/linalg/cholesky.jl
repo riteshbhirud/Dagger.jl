@@ -44,8 +44,7 @@
         @test issymmetric(DA)
     end
     @test ishermitian(DA)
-    # The first leading minor fails, inside the first tile, so the tile-local
-    # info Dagger reports is LAPACK's too.
+    # The first leading minor fails
     ref_info = cholesky(A; check=false).info
     @test ref_info == 1
     @test_throws PosDefException cholesky(DA)
@@ -61,5 +60,17 @@
                 @test info == ref_info
             end
         end
+    end
+
+    for uplo in (:U, :L)
+        A = rand(T, 128, 128)
+        A = A * A'
+        A[diagind(A)] .+= size(A, 1)
+        A[70, 70] = -1e6
+        ref_info = cholesky(Hermitian(A, uplo); check=false).info
+        @test ref_info == 70
+        DA = view(A, Blocks(32, 32))
+        @test_throws PosDefException cholesky(Hermitian(DA, uplo))
+        @test cholesky(Hermitian(DA, uplo); check=false).info == ref_info
     end
 end
