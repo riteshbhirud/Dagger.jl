@@ -648,6 +648,8 @@ function reusable_task_loop(chan::Channel{Any}, ready::Threads.Atomic{Bool})
         catch err
             @error "[$r] Error in reusable task" exception=(err, catch_backtrace())
         end
+        # Otherwise an idle task keeps the last task's arguments (e.g. device tiles) alive
+        f = nothing
         Threads.atomic_xchg!(ready, true)
     end
 end

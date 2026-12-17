@@ -517,6 +517,35 @@ end
             end
         end
 
+        @testset "Task pool device memory" begin
+            scope = Dagger.scope(worker=1, cuda_gpu=1)
+            stats() = isdefined(CUDA, :CUDACore) ? CUDA.CUDACore.memory_stats() :
+                                                   CUDA.memory_stats()
+            function settle()
+                prev = typemax(Int)
+                for _ in 1:10
+                    GC.gc(true); CUDA.synchronize(); sleep(0.2)
+                    cur = stats().live
+                    cur >= prev && return cur
+                    prev = cur
+                end
+                return prev
+            end
+            n = 512
+            tile = n * n * sizeof(Float64)
+            # CUDA.jl's `live` counter drifts on its own; bound only Dagger's excess
+            plain() = (x = CUDA.zeros(Float64, n, n); pool_add!(x); CUDA.synchronize(); nothing)
+            plain()
+            before = settle()
+            foreach(_ -> plain(), 1:30)
+            control = settle() - before
+            fetch(Dagger.@spawn scope=scope pool_add!(CUDA.zeros(Float64, 4)))
+            before = settle()
+            for _ in 1:30
+                fetch(Dagger.@spawn scope=scope pool_add!(CUDA.zeros(Float64, n, n)))
+            end
+            @test settle() - before - control <= tile
+        end
     end
 end
 
