@@ -1036,4 +1036,70 @@ function __init__()
     end
 end
 
+# TODO: the mixed-precision kernels below have not been run on AMD hardware
+const _MP_16BIT = @static if isdefined(Core, :BFloat16)
+    Union{Float16, Core.BFloat16}
+else
+    Float16
+end
+const _RB = AMDGPU.rocBLAS
+_rocblas_dtype(::Type{Float16}) = _RB.rocblas_datatype_f16_r
+_rocblas_dtype(::Type{Float32}) = _RB.rocblas_datatype_f32_r
+@static if isdefined(Core, :BFloat16)
+    _rocblas_dtype(::Type{Core.BFloat16}) = _RB.rocblas_datatype_bf16_r
+end
+_rocblas_op(c::Char) = c == 'N' ? _RB.rocblas_operation_none :
+                       c == 'T' ? _RB.rocblas_operation_transpose :
+                       _RB.rocblas_operation_conjugate_transpose
+
+# AMDGPU exposes gemm_ex only as the raw binding
+function _mp_gemm_ex!(transA::Char, transB::Char, A::AMDGPU.ROCMatrix{T}, B::AMDGPU.ROCMatrix{T},
+                      C::AMDGPU.ROCMatrix{Float32}) where T
+    m = size(A, transA == 'N' ? 1 : 2)
+    k = size(A, transA == 'N' ? 2 : 1)
+    n = size(B, transB == 'N' ? 2 : 1)
+    if size(C) != (m, n) || size(B, transB == 'N' ? 1 : 2) != k
+        throw(DimensionMismatch("gemm_ex: incompatible operand sizes"))
+    end
+    alpha, beta = Ref{Float32}(1f0), Ref{Float32}(0f0)
+    lda, ldb, ldc = max(1, stride(A, 2)), max(1, stride(B, 2)), max(1, stride(C, 2))
+    dt, f32 = _rocblas_dtype(T), _rocblas_dtype(Float32)
+    _RB.rocblas_gemm_ex_64(_RB.handle(), _rocblas_op(transA), _rocblas_op(transB),
+                           m, n, k, alpha, A, dt, lda, B, dt, ldb, beta,
+                           C, f32, ldc, C, f32, ldc, f32,
+                           _RB.rocblas_gemm_algo_standard, Int32(0), UInt32(0))
+    return C
+end
+
+const _GENERIC_GEMM = Tuple{Char,Char,Any,Any,Any,Any,Any,Bool}
+const _GENERIC_SYRK = Tuple{Char,Char,Any,Any,Any,Any,Bool}
+
+function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
+                         A::AMDGPU.ROCMatrix{TA}, B::AMDGPU.ROCMatrix{TB},
+                         beta, C::AMDGPU.ROCMatrix{TC}, tf32::Bool=false) where {TA,TB,TC}
+    Th = Dagger._mp_higher(TA, TB)
+    if Th <: _MP_16BIT
+        Ah = Dagger._mp_convert(Th, A)
+        Bh = Dagger._mp_convert(Th, B)
+        P = AMDGPU.ROCMatrix{Float32}(undef, size(A, transA == 'N' ? 1 : 2),
+                                      size(B, transB == 'N' ? 2 : 1))
+        _mp_gemm_ex!(transA, transB, Ah, Bh, P)
+        Dagger._mp_accumulate!(C, alpha, P, beta)
+        return C
+    end
+    return invoke(Dagger.mp_gemm!, _GENERIC_GEMM, transA, transB, alpha, A, B, beta, C, tf32)
+end
+
+function Dagger.mp_syrk!(uplo::Char, trans::Char, alpha, A::AMDGPU.ROCMatrix{TA}, beta,
+                         C::AMDGPU.ROCMatrix{Float64}, tf32::Bool=false) where TA
+    if TA <: _MP_16BIT
+        n = size(A, trans == 'N' ? 1 : 2)
+        P = AMDGPU.ROCMatrix{Float32}(undef, n, n)
+        # rocBLAS has no 16-bit syrk
+        _mp_gemm_ex!(trans, trans == 'N' ? 'T' : 'N', A, A, P)
+        return Dagger._mp_tri_update!(C, P, Float64(alpha), Float64(beta), uplo)
+    end
+    return invoke(Dagger.mp_syrk!, _GENERIC_SYRK, uplo, trans, alpha, A, beta, C, tf32)
+end
+
 end # module ROCExt

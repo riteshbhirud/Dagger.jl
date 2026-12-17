@@ -1116,4 +1116,102 @@ function __init__()
     end
 end
 
+const _MP_16BIT = @static if isdefined(Core, :BFloat16)
+    Union{Float16, Core.BFloat16}
+else
+    Float16
+end
+
+# From compute capability 8.0, FP64 runs on tensor cores and Float32 GEMMs are no
+# faster than Float64 ones, while BFloat16 GEMMs are
+_mp_capability(proc::CuArrayDeviceProc) = CUDA.capability(to_device(proc))
+function Dagger._mp_default_lattice(proc::CuArrayDeviceProc)
+    w = Dagger.root_worker_id(proc)
+    cap = w == myid() ? _mp_capability(proc) : remotecall_fetch(_mp_capability, w, proc)
+    if cap >= v"8.0" && isdefined(Core, :BFloat16)
+        return (Float64, Core.BFloat16, Float16)
+    end
+    return (Float64, Float32, Float16)
+end
+
+const _MP_CUDA_KERNELS = Dict{Tuple{DataType,DataType},Symbol}(
+    (Float64, Float64) => :dgemm, (Float32, Float32) => :sgemm,
+    (Dagger.TF32, Dagger.TF32) => :sgemm_tf32,
+    (Float16, Float16) => :gemmEx_f16_acc32,
+    ((T, T) => :gemmEx_bf16_acc32 for T in Dagger._MP_BF16)...)
+Dagger._mp_kernel_table(::CuArray) = _MP_CUDA_KERNELS
+Dagger._mp_pool_alloc(::Type{T}, like::CuArray, dims) where T =
+    CUDA.device!(() -> similar(like, T, dims), CUDA.device(like))
+Dagger._mp_pool_watermark(Y::CuArray) =
+    CUDA.device!(() -> CUDA.free_memory() ÷ 4, CUDA.device(Y))
+
+# A released copy may still be read by kernels queued on the device's stream
+Dagger._mp_cache_budget(Y::CuArray) =
+    CUDA.device!(() -> min(CUDA.total_memory() ÷ 4, CUDA.free_memory()), CUDA.device(Y))
+function Dagger._mp_cache_free!(Y::CuArray)
+    dev = CUDA.device(Y)
+    CUDA.device!(dev) do
+        CUDA.synchronize(STREAMS[dev.handle])
+        CUDA.unsafe_free!(Y)
+    end
+    return nothing
+end
+
+# An explicit compute type: cuBLAS.jl's wrappers take it from the task's math mode,
+# so a task left in FAST_MATH would change a Float32 tile's product
+function _mp_gemm_explicit!(transA::Char, transB::Char, A::CUDA.StridedCuMatrix{T},
+                            B::CUDA.StridedCuMatrix{T}, P::CUDA.StridedCuMatrix{Float32},
+                            tf32::Bool) where T
+    m = size(A, transA == 'N' ? 1 : 2)
+    k = size(A, transA == 'N' ? 2 : 1)
+    n = size(B, transB == 'N' ? 2 : 1)
+    (size(P) == (m, n) && size(B, transB == 'N' ? 1 : 2) == k) ||
+        throw(DimensionMismatch("A $(size(A)), B $(size(B)), P $(size(P))"))
+    compute = T !== Float32 ? CUBLAS.CUBLAS_COMPUTE_32F :
+              tf32 ? CUBLAS.CUBLAS_COMPUTE_32F_FAST_TF32 : CUBLAS.CUBLAS_COMPUTE_32F_PEDANTIC
+    CUBLAS.cublasGemmEx(CUBLAS.handle(), transA, transB, m, n, k, CUDA.CuRef{Float32}(1f0),
+                        A, T, max(1, stride(A, 2)), B, T, max(1, stride(B, 2)),
+                        CUDA.CuRef{Float32}(0f0), P, Float32, max(1, stride(P, 2)),
+                        compute, CUBLAS.CUBLAS_GEMM_DEFAULT)
+    return P
+end
+
+function Dagger.mp_gemm!(transA::Char, transB::Char, alpha,
+                         A::CUDA.StridedCuMatrix{TA}, B::CUDA.StridedCuMatrix{TB},
+                         beta, C::CUDA.StridedCuMatrix{TC}, tf32::Bool=false) where {TA,TB,TC}
+    Th = Dagger._mp_higher(TA, TB)
+    Ah = Dagger._mp_convert(Th, A)
+    Bh = Dagger._mp_convert(Th, B)
+    if Th === Float64
+        if TC === Float64
+            CUBLAS.gemm!(transA, transB, Float64(alpha), Ah, Bh, Float64(beta), C)
+        else
+            P = CUBLAS.gemm(transA, transB, Ah, Bh)
+            Dagger._mp_accumulate!(C, alpha, P, beta)
+        end
+    else
+        m = size(A, transA == 'N' ? 1 : 2)
+        n = size(B, transB == 'N' ? 2 : 1)
+        P = CUDA.CuMatrix{Float32}(undef, m, n)
+        _mp_gemm_explicit!(transA, transB, Ah, Bh, P, tf32 && Th === Float32)
+        Dagger._mp_accumulate!(C, alpha, P, beta)
+    end
+    return C
+end
+
+function Dagger.mp_syrk!(uplo::Char, trans::Char, alpha,
+                         A::CUDA.StridedCuMatrix{TA}, beta,
+                         C::CUDA.StridedCuMatrix{Float64}, tf32::Bool=false) where TA
+    if TA === Float64
+        CUBLAS.syrk!(uplo, trans, Float64(alpha), A, Float64(beta), C)
+        return C
+    end
+    n = size(A, trans == 'N' ? 1 : 2)
+    P = CUDA.CuMatrix{Float32}(undef, n, n)
+    # cuBLAS has no 16-bit syrk, and cublasSsyrk takes the handle's math mode
+    Ac = TA <: _MP_16BIT || TA === Float32 ? A : Dagger._mp_cast(Float32, A)
+    _mp_gemm_explicit!(trans, trans == 'N' ? 'T' : 'N', Ac, Ac, P, tf32 && eltype(Ac) === Float32)
+    return Dagger._mp_tri_update!(C, P, Float64(alpha), Float64(beta), uplo)
+end
+
 end # module CUDAExt

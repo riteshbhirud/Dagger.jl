@@ -175,6 +175,10 @@ function unwrap(handle::DRef)
 end
 move!(dep_mod, to_space::MemorySpace, from_space::MemorySpace, to::T, from::F) where {T,F} =
     throw(ArgumentError("No `move!` implementation defined for $F -> $T"))
+# Every `move!` into an existing object calls this, so copies derived from `to`
+# (mixed-precision `shadow_cache`) see it as a write
+datadeps_copied_into!(to) = _mp_note_write!(to)
+
 function move!(dep_mod, to_space::MemorySpace, from_space::MemorySpace, to::Chunk, from::Chunk)
     to_w = root_worker_id(to_space)
     remotecall_wait(to_w, dep_mod, to_space, from_space, to, from) do dep_mod, to_space, from_space, to, from
@@ -187,6 +191,7 @@ function move!(dep_mod, to_space::MemorySpace, from_space::MemorySpace, to::Chun
         else
             move!(dep_mod, to_space, from_space, to_raw, from_raw)
         end
+        datadeps_copied_into!(to_raw)
     end
     return
 end
