@@ -450,6 +450,8 @@ end
             @test collect(Db) ≈ b_ref rtol=1e-5
         end
 
+        include(joinpath(@__DIR__, "array", "linalg", "cholesky_mp_gpu.jl"))
+
         @testset "Sparse DArray (GPU $gpu)" for gpu in single_gpu_configs
             scope = Dagger.scope(worker=1, cuda_gpu=gpu)
             CUDAExt = Base.get_extension(Dagger, :CUDAExt)

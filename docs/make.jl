@@ -26,6 +26,7 @@ makedocs(;
         "Distributed Arrays" => "darray.md",
         "Sparse Arrays" => "sparse-arrays.md",
         "Iterative Solvers" => "iterative-solving.md",
+        "Mixed-Precision Tile Algorithms" => "mixed-precision.md",
         "Streaming Tasks" => "streaming.md",
         "Scopes" => "scopes.md",
         "Processors" => "processors.md",
