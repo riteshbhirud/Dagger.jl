@@ -17,6 +17,12 @@ _mp_floatmax(::Type{TF32}) = Float64(floatmax(Float32))
 # Smallest subnormal: below floatmin(T) rounding error is absolute, not relative
 _mp_eta(::Type{T}) where T = Float64(nextfloat(zero(T)))
 _mp_eta(::Type{TF32}) = 2.0^-136
+# Core.BFloat16 has no `eps`, `floatmax` or `nextfloat` until BFloat16s.jl is loaded
+@static if isdefined(Core, :BFloat16)
+    _mp_eps(::Type{Core.BFloat16}) = 2.0^-7
+    _mp_floatmax(::Type{Core.BFloat16}) = Float64(reinterpret(Float32, 0x7f7f0000))
+    _mp_eta(::Type{Core.BFloat16}) = 2.0^-133
+end
 _mp_storage(::Type{T}) where T = T
 _mp_storage(::Type{TF32}) = Float32
 # At equal epsilon the wider range ranks higher, so TF32 is above Float16
