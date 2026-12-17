@@ -323,6 +323,22 @@ rocm_result = Dagger.with_options(;scope=Dagger.scope(rocm_gpu=1)) do
 end
 ```
 
+### CUDA kernel tasks
+
+On CUDA, Dagger runs each kernel on one of a few long-lived worker tasks per
+device instead of a fresh Julia task. CUDA.jl's cuBLAS and cuSOLVER handles
+belong to the task that created them and are only recycled when the GC
+finalizes that task, so a fresh task per kernel makes graphs with many small
+kernels spend much of their time in the GC. The pool is on by default on Julia
+1.11 and later; see [`Dagger.cuda_task_pool!`](@ref) to turn it off or resize
+it, and the `cuda-task-pool` / `cuda-task-pool-size` preferences to change the
+defaults on every process.
+
+```julia
+Dagger.cuda_task_pool!(; enabled=false)  # fresh task per kernel, on this process
+Dagger.cuda_task_pool!(; enabled=true, size=8)
+```
+
 ## Distributed GPU Computing
 
 You can easily combine GPU acceleration with distributed computing across

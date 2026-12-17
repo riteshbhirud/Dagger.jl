@@ -200,6 +200,9 @@ function __init__()
     system_uuid()
     # Likewise, plans computed by the workload must not outlive precompilation.
     empty!(DATADEPS_DAG_SPECS)
+    # Read at load time, not baked into the precompiled image
+    CUDA_TASK_POOL_ENABLED[] = @load_preference("cuda-task-pool", true)
+    CUDA_TASK_POOL_SIZE[] = max(1, @load_preference("cuda-task-pool-size", 4))
 
     @static if !isdefined(Base, :get_extension)
         @require Distributions="31c24e10-a181-5473-b8eb-7969acd0382f" begin

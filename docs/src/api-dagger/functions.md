@@ -54,6 +54,7 @@ get_parent
 move
 get_tls
 set_tls!
+cuda_task_pool!
 ```
 
 ## Context Functions

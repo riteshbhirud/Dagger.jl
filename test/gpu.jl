@@ -26,6 +26,7 @@ include(joinpath(@__DIR__, "array", "linalg", "matvec_defs.jl"))
 end
 
 @everywhere begin
+    pool_add!(x) = (x .+= 1f0; nothing)
     wrapper_gpu_add!(x) = (x .+= 1f0; nothing)
     wrapper_gpu_copy!(dst, src) = (dst .= src; nothing)
 end
@@ -463,6 +464,59 @@ end
             test_sparse_solvers(; scope, check_tile)
             test_sparse_bare_args(; scope, T=Float32)
         end
+
+        @testset "Task pool" begin
+            CUDAExt = Base.get_extension(Dagger, :CUDAExt)
+            scope = Dagger.scope(worker=1, cuda_gpu=1)
+            proc = Dagger.CuArrayDeviceProc(1, first(CUDA.devices()).handle)
+            settings = Dagger.cuda_task_pool!()
+            @test settings.enabled == Dagger.CUDA_TASK_POOL_ENABLED[]
+            @test settings.size == Dagger.CUDA_TASK_POOL_SIZE[]
+            @test_throws ArgumentError Dagger.cuda_task_pool!(; size=0)
+            @test Dagger.cuda_task_pool!() == settings
+            if VERSION >= v"1.11-" && settings.enabled
+                A = CUDA.zeros(Float32, 16)
+                hits = CUDAExt.TASK_POOL_HITS[]
+                for _ in 1:10
+                    fetch(Dagger.@spawn scope=scope pool_add!(A))
+                end
+                @test CUDAExt.TASK_POOL_HITS[] - hits >= 10
+                @test Array(A) == fill(10f0, 16)
+
+                Dagger.cuda_task_pool!(; enabled=false)
+                try
+                    hits = CUDAExt.TASK_POOL_HITS[]
+                    fetch(Dagger.@spawn scope=scope pool_add!(A))
+                    @test CUDAExt.TASK_POOL_HITS[] == hits
+                finally
+                    Dagger.cuda_task_pool!(; enabled=true)
+                end
+                @test Array(A) == fill(11f0, 16)
+
+                pool = CUDAExt._device_pool(proc)
+                taken = Any[]
+                while (w = CUDAExt._pool_try_acquire(proc)) !== nothing
+                    push!(taken, w)
+                end
+                @test length(taken) == settings.size
+                try
+                    misses = CUDAExt.TASK_POOL_MISSES[]
+                    t = Dagger.@spawn scope=scope pool_add!(A)
+                    @test timedwait(() -> istaskdone(t), 60.0) === :ok
+                    fetch(t)
+                    @test CUDAExt.TASK_POOL_MISSES[] > misses
+                finally
+                    foreach(w -> put!(pool.idle, w), taken)
+                end
+                @test Array(A) == fill(12f0, 16)
+
+                failing = Dagger.@spawn scope=scope error("pool kernel failure")
+                @test_throws Exception fetch(failing)
+                fetch(Dagger.@spawn scope=scope pool_add!(A))
+                @test Array(A) == fill(13f0, 16)
+            end
+        end
+
     end
 end
 

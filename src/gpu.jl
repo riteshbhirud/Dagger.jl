@@ -151,6 +151,26 @@ gpu_can_compute(::Val) = false
 
 function gpu_with_device end
 
+const CUDA_TASK_POOL_ENABLED = Ref(true)
+const CUDA_TASK_POOL_SIZE = Ref(4)
+
+"""
+    cuda_task_pool!(; enabled, size) -> (; enabled, size)
+
+Configure the per-device pool of worker tasks that run CUDA kernels on this
+process, and return the settings in effect. Keywords left out keep their value.
+
+- `enabled::Bool`: use the pool (Julia 1.11 and later only); takes effect at the next kernel.
+- `size::Integer`: workers per device; applies to devices whose pool is not yet created.
+"""
+function cuda_task_pool!(; enabled::Bool=CUDA_TASK_POOL_ENABLED[],
+                         size::Integer=CUDA_TASK_POOL_SIZE[])
+    size >= 1 || throw(ArgumentError("CUDA task pool size must be at least 1, got $size"))
+    CUDA_TASK_POOL_ENABLED[] = enabled
+    CUDA_TASK_POOL_SIZE[] = size
+    return (; enabled, size=Int(size))
+end
+
 move_optimized(from_proc::Processor,
                to_proc::Processor,
                x) = nothing

@@ -754,28 +754,132 @@ Dagger.move(from_proc::CPUProc, to_proc::CuArrayDeviceProc, x::Chunk{T}) where {
     Dagger.move(from_proc, to_proc, fetch(x))
 
 # Task execution
+function _execute_body(proc::CuArrayDeviceProc, f, args, kwargs, tls, writes)
+    @nospecialize f args kwargs
+    Dagger.set_tls!(tls)
+    with_context!(proc)
+    copy_task = Dagger.is_move_task(f) ?
+                Threads.atomic_add!(COPY_TASK_COUNT, UInt64(1)) + UInt64(1) : UInt64(0)
+    result = if copy_task == 0
+        Base.@invokelatest f(args...; kwargs...)
+    else
+        Dagger.with(COPY_TASK => copy_task) do
+            Base.@invokelatest f(args...; kwargs...)
+        end
+    end
+    _record_task!(proc.device, f, args, result, writes, copy_task)
+    # N.B. Synchronization must be done when accessing result or args
+    return result
+end
+
+# cuBLAS/cuSOLVER handles are task-local and only recycled when the GC finalizes
+# their task, so kernels reuse long-lived workers. With no idle worker a kernel
+# runs on a fresh task instead of waiting, so nested kernels cannot deadlock.
+
+# Julia 1.10's ScopedValues compat cannot hand a dynamic scope to another task
+const TASK_POOL_SUPPORTED = Ref(false)
+const TASK_POOL_HITS = Threads.Atomic{Int}(0)
+const TASK_POOL_MISSES = Threads.Atomic{Int}(0)
+
+# Same lowering as `Base.ScopedValues.with`, for a scope captured on another task
+macro _in_scope(scope, ex)
+    return Expr(:tryfinally, esc(ex), nothing, esc(scope))
+end
+
+struct PoolWork
+    proc::CuArrayDeviceProc
+    f::Any
+    args::Any
+    kwargs::Any
+    tls::Any
+    writes::Any
+    scope::Any
+end
+struct PoolWorker
+    inbox::Channel{PoolWork}
+    outbox::Channel{Tuple{Bool,Any}}
+end
+struct DevicePool
+    idle::Channel{PoolWorker}
+end
+const DEVICE_POOLS = Dict{Int,DevicePool}()
+const DEVICE_POOLS_LOCK = ReentrantLock()
+
+# A separate function so an idle worker holds no reference to the last kernel's
+# arguments or result (device tiles included)
+@noinline function _pool_serve_one!(pool::DevicePool, w::PoolWorker)
+    work = take!(w.inbox)
+    res = try
+        (true, @_in_scope work.scope _execute_body(work.proc, work.f, work.args,
+                                                   work.kwargs, work.tls, work.writes))
+    catch err
+        (false, CapturedException(err, catch_backtrace()))
+    end
+    # `set_tls!` left this kernel's task spec in the worker's task-local state
+    Dagger.DTASK_TLS[] = nothing
+    put!(w.outbox, res)
+    put!(pool.idle, w)
+    return
+end
+
+function _pool_worker_loop(pool::DevicePool, w::PoolWorker)
+    try
+        while true
+            _pool_serve_one!(pool, w)
+        end
+    catch err
+        # Anything but a closed inbox would leave the kernel's caller waiting forever
+        err isa InvalidStateException && return
+        @error "CUDA task pool worker died" exception=(err, catch_backtrace())
+    end
+end
+
+function _device_pool(proc::CuArrayDeviceProc)
+    @lock DEVICE_POOLS_LOCK get!(DEVICE_POOLS, proc.device) do
+        n = Dagger.CUDA_TASK_POOL_SIZE[]
+        pool = DevicePool(Channel{PoolWorker}(n))
+        for _ in 1:n
+            w = PoolWorker(Channel{PoolWork}(1), Channel{Tuple{Bool,Any}}(1))
+            # Must not inherit the scope of whichever caller created the pool
+            t = Task(() -> _pool_worker_loop(pool, w))
+            t.sticky = false
+            Dagger.clear_task_scope!(t)
+            schedule(t)
+            put!(pool.idle, w)
+        end
+        pool
+    end
+end
+
+function _pool_try_acquire(proc::CuArrayDeviceProc)
+    pool = _device_pool(proc)
+    @lock pool.idle begin
+        isready(pool.idle) ? take!(pool.idle) : nothing
+    end
+end
+
 function Dagger.execute!(proc::CuArrayDeviceProc, f, args...; kwargs...)
     @nospecialize f args kwargs
     tls = Dagger.get_tls()
     spec = tls.task_spec
     writes = spec isa Dagger.Sch.TaskSpec && spec.options !== nothing ?
              spec.options.writes : nothing
-    task = Threads.@spawn begin
-        Dagger.set_tls!(tls)
-        with_context!(proc)
-        copy_task = Dagger.is_move_task(f) ?
-                    Threads.atomic_add!(COPY_TASK_COUNT, UInt64(1)) + UInt64(1) : UInt64(0)
-        result = if copy_task == 0
-            Base.@invokelatest f(args...; kwargs...)
-        else
-            Dagger.with(COPY_TASK => copy_task) do
-                Base.@invokelatest f(args...; kwargs...)
+    @static if VERSION >= v"1.11-"
+        if TASK_POOL_SUPPORTED[] && Dagger.CUDA_TASK_POOL_ENABLED[]
+            w = _pool_try_acquire(proc)
+            if w === nothing
+                Threads.atomic_add!(TASK_POOL_MISSES, 1)
+            else
+                Threads.atomic_add!(TASK_POOL_HITS, 1)
+                put!(w.inbox, PoolWork(proc, f, args, kwargs, tls, writes,
+                                       Core.current_scope()))
+                ok, val = take!(w.outbox)
+                ok || throw(val)
+                return val
             end
         end
-        _record_task!(proc.device, f, args, result, writes, copy_task)
-        # N.B. Synchronization must be done when accessing result or args
-        return result
     end
+    task = Threads.@spawn _execute_body(proc, f, args, kwargs, tls, writes)
 
     try
         fetch(task)
@@ -1098,6 +1202,7 @@ const CONTEXTS = Dict{Int, CuContext}()
 const STREAMS = Dict{Int, CuStream}()
 
 function __init__()
+    TASK_POOL_SUPPORTED[] = VERSION >= v"1.11-" && CUDA.functional()
     if CUDA.has_cuda()
         for dev in CUDA.devices()
             @debug "Registering CUDA GPU processor with Dagger: $dev"
