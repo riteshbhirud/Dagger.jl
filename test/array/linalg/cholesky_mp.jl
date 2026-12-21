@@ -530,6 +530,20 @@ end
         @test_throws ArgumentError Dagger.cholesky_mp!(copy(DA); accuracy=1e-6, criterion=:other)
     end
 
+    @testset "factored tiles below the Float16 range ($kw)" for kw in
+            ((; recheck_on_factor=true), (; criterion=:product))
+        if isdefined(Core, :BFloat16)
+            B = gaussian_kernel_spd(MersenneTwister(1234), 2048)
+            C, _, s = Dagger.cholesky_mp!(distribute(B, Blocks(256, 256)); accuracy=1e-8,
+                                          lattice=(Float64, Core.BFloat16, Float16), kw...)
+            L = host_L(C)
+            r = norm(B - L * L') / norm(B)
+            println("factored tiles below the Float16 range $kw: residual/target = $(r / 1e-8)")
+            @test r <= 1e-8
+            @test any(!=(Float64), s.runtime_map)
+        end
+    end
+
     @testset "non-SPD input" begin
         B = copy(A)
         B[200, 200] = -1e6

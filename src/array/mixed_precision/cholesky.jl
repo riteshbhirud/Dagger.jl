@@ -6,10 +6,10 @@ function trsm_demote!(side, uplo, transA, diag, alpha, A, B, S)
     _mp_note_write!(B); _mp_note_write!(S)
     return nothing
 end
-function trsm_demote_recheck!(side, uplo, transA, diag, alpha, A, B, sel, bounds, maxes, s1, s2, s3)
+function trsm_demote_recheck!(side, uplo, transA, diag, alpha, A, B, sel, test, s1, s2, s3)
     move(task_processor(), BLAS.trsm!)(side, uplo, transA, diag, alpha, A, B)
     _mp_note_write!(B)
-    return mp_demote_recheck!(sel, B, bounds, maxes, s1, s2, s3)
+    return mp_demote_recheck!(sel, B, test, s1, s2, s3)
 end
 
 """
@@ -132,13 +132,28 @@ _mp_alloc_sel(x) = fill!(similar(x, Int8, 1), Int8(0))
 _mp_sel(sel::Array) = Int(sel[1])
 _mp_sel(sel) = Int(Array(sel)[1])
 
+# The same error model as `precision_map`: an entry rounds with error at most
+# min(|x|, rel*|x| + eta), and below the normal range the absolute term dominates
+_mp_tile_round_err(nrm, rel, eta, elems) = min(nrm, rel * nrm + eta * sqrt(elems))
+
+# Candidate i passes when scale * _mp_tile_round_err(...) < budget and the
+# tile's norm is below maxes[i]
+struct _MPRecheckTest
+    rel::NTuple{3,Float64}
+    eta::NTuple{3,Float64}
+    maxes::NTuple{3,Float64}
+    scale::Float64
+    budget::Float64
+end
+
 # Candidates are ordered lowest precision first; unused slots are `nothing`
-function mp_demote_recheck!(sel, L, bounds::NTuple{3,Float64}, maxes::NTuple{3,Float64}, s1, s2, s3)
+function mp_demote_recheck!(sel, L, test::_MPRecheckTest, s1, s2, s3)
     nrm = Float64(LinearAlgebra.norm(L))
     idx = 0
     for (i, S) in enumerate((s1, s2, s3))
         S === nothing && continue
-        if nrm < bounds[i] && nrm < maxes[i]
+        err = test.scale * _mp_tile_round_err(nrm, test.rel[i], test.eta[i], length(L))
+        if err < test.budget && nrm < test.maxes[i]
             _mp_convert!(S, L)
             _mp_note_write!(S)
             idx = i
@@ -208,15 +223,15 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                 pos += nc + 1
             end
             slot(m, k, i) = i <= length(shadows[(m, k)]) ? shadows[(m, k)][i] : nothing
-            # :product: (u_S + sqrt(bs) u_C(S)) ||L_mk|| sqrt(tr A) < accuracy ||A||_F / NT
-            u_prod(S) = _mp_eps(S) / 2 + sqrt(min_bs) * _mp_compute_eps(S) / 2
-            bound(S) = criterion === :product ?
-                accuracy * global_norm / (NT * u_prod(S) * L_norm) :
-                accuracy * L_norm / (NT * _mp_eps(S))
-            bounds(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ?
-                                       bound(cands[(m, k)][i]) : 0.0, 3)
-            maxes(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ?
-                                 _mp_floatmax(cands[(m, k)][i]) : 0.0, 3)
+            # :storage: err(eps_S) < accuracy ||L||_F / NT
+            # :product: err(u_S + sqrt(bs) u_C(S)) sqrt(tr A) < accuracy ||A||_F / NT
+            rel(S) = criterion === :product ?
+                _mp_eps(S) / 2 + sqrt(min_bs) * _mp_compute_eps(S) / 2 : _mp_eps(S)
+            scale = criterion === :product ? L_norm : 1.0
+            budget = criterion === :product ? accuracy * global_norm / NT : accuracy * L_norm / NT
+            percand(f, m, k) = ntuple(i -> i <= length(cands[(m, k)]) ? f(cands[(m, k)][i]) : 0.0, 3)
+            recheck_test(m, k) = _MPRecheckTest(percand(rel, m, k), percand(_mp_eta, m, k),
+                                                percand(_mp_floatmax, m, k), scale, budget)
             types(m, k) = ntuple(i -> i <= length(cands[(m, k)]) ? cands[(m, k)][i] : nothing, 3)
             rechecked(m, k) = haskey(cands, (m, k))
 
@@ -265,7 +280,7 @@ function _cholesky_mp_recheck!(A::DArray{Float64,2}; accuracy::Float64, lattice,
                             sc = _mp_source_scope(chunk_of(Ac[m, k]).processor)
                             Dagger.@spawn scope=sc trsm_demote_recheck!(
                                 'R', uplo, trans, 'N', zone, In(Ac[k, k]), InOut(Ac[m, k]),
-                                Out(sels[(m, k)]), bounds(m, k), maxes(m, k),
+                                Out(sels[(m, k)]), recheck_test(m, k),
                                 Out(s1), Out(s2), Out(s3))
                         else
                             Dagger.@spawn BLAS.trsm!('R', uplo, trans, 'N', zone, In(Ac[k, k]),

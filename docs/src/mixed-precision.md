@@ -63,7 +63,7 @@ are (`cholesky_mp!`'s `criterion` keyword):
 | criterion | admits precision `T` for tile `(m, k)` when |
 |-----------|---------------------------------------------|
 | `:storage` (default) | `‖A_mk‖_F < accuracy · ‖A‖_F / (NT · eps(T))` |
-| `:product` | `(u_T + sqrt(bs) · u_C(T)) · ‖L_mk‖_F · sqrt(tr(A)) < accuracy · ‖A‖_F / NT` |
+| `:product` | `min(‖L_mk‖_F, (u_T + sqrt(bs) · u_C(T)) · ‖L_mk‖_F + η(T) · bs) · sqrt(tr(A)) < accuracy · ‖A‖_F / NT` |
 
 `:storage` bounds the error of storing each tile once ([`Dagger.precision_map`](@ref)
 also checks that the tile fits the type's range and does not underflow). It
@@ -71,8 +71,11 @@ does not count the rounding of the products themselves, which grows with the
 tile size and is most of the residual for large `Float32` tiles. `:product`
 also counts that rounding, in the compute precision `u_C(T)` of the tile's
 products (Float32 for `Float32` and 16-bit tiles), and is tested on each
-factored tile after its `trsm`; it is conservative. `recheck_on_factor=true`
-applies the `:storage` rule to the factored tile as well. `gemm_mp!` uses the
+factored tile after its `trsm`. `recheck_on_factor=true` applies the
+`:storage` rule to the factored tile as well. Both tests on factored tiles
+include the underflow term of `precision_map`, `η(T)`, the smallest subnormal
+of `T`: tiles of `L` far from the diagonal can sit below a 16-bit type's normal
+range, where rounding has an absolute rather than a relative error. `gemm_mp!` uses the
 `:storage` rule on each operand with half the budget.
 
 The criteria are sufficient conditions under a first-order error model, not a
